@@ -17,19 +17,32 @@
 <h2>Documents</h2>
 <ul>
 <li><a href="/418/proposal.pdf">Project proposal (PDF)</a></li>
-<li>Milestone report (due November 23)</li>
+<li><a href="/418/milestone.pdf">Milestone report (PDF)</a></li>
 <li>Final report (due December 10)</li>
 </ul>
 
 <h2>Schedule</h2>
+<p>Updated November 23 (milestone). Completed work first, then the revised plan in half-week increments.</p>
+
+<h3>Completed</h3>
 <table border="1" cellpadding="6">
-<tr><th>Dates</th><th>Planned Work</th></tr>
-<tr><td>Nov 10–15</td><td>Set up OpenILT, obtain reference outputs and optical kernels, and begin implementing the baseline C++/CUDA simulator.</td></tr>
-<tr><td>Nov 16–22</td><td>Complete the baseline simulator and implement the reduced-resolution algorithm. Validate correctness and collect preliminary runtime measurements for the November 23 milestone.</td></tr>
-<tr><td>Nov 23–29</td><td>Implement batched cuFFT and compare different approaches for parallel intensity accumulation. Begin experimenting with memory layouts.</td></tr>
-<tr><td>Nov 30–Dec 6</td><td>Experiment with kernel fusion and other optimizations based on profiling results. If time permits, begin a stretch goal involving multiple-mask execution.</td></tr>
-<tr><td>Dec 7–10</td><td>Run final benchmarks, compare the implementations, analyze performance bottlenecks, and complete the final report.</td></tr>
-<tr><td>Dec 11</td><td>Present our implementation and performance results at the poster session.</td></tr>
+<tr><th>Dates</th><th>Daniel</th><th>Yash</th></tr>
+<tr><td>Nov 10–15</td><td colspan="2">Studied the OpenILT simulator, its optical kernels and reference outputs; planned the baseline C++/CUDA simulator.</td></tr>
+<tr><td>Nov 16–22</td><td>Implemented the reduced-resolution (Fourier interpolation) simulator, exported the OpenILT mask, kernels and reference intensity, and wrote the comparison against OpenILT.</td><td>Implemented the full-resolution baseline simulator, the GHC build, and the benchmark and profiling setup (image-size and kernel-count sweeps, Nsight Systems).</td></tr>
+<tr><td>Nov 23</td><td colspan="2">Validated both simulators against OpenILT (RMSE ≈ 2.7×10<sup>−8</sup>); reduced resolution is 9.2× faster at 2048×2048. Milestone report.</td></tr>
+</table>
+
+<h3>Plan</h3>
+<table border="1" cellpadding="6">
+<tr><th>Dates</th><th>Daniel</th><th>Yash</th></tr>
+<tr><td>Nov 24–26</td><td>Implement batched optical filtering across modes and use cufftPlanMany() to perform the reduced-resolution inverse FFTs together.</td><td>Implement intensity accumulation using one thread per pixel to combine contributions across all optical modes in one launch.</td></tr>
+<tr><td>Nov 27–29</td><td>Compare sequential and batched optical FFT execution with 1, 4, 8, 16, and 24 modes, and validate the outputs.</td><td>Implement intensity accumulation using multiple threads per pixel across optical modes and compare it against the one-thread-per-pixel approach.</td></tr>
+<tr><td>Nov 30–Dec 3</td><td>Combine mask FFT normalization with optical filtering to eliminate the separate full-resolution normalization kernel, and measure its performance.</td><td>Profile the initial mask FFT, optical filtering, optical inverse FFTs, intensity accumulation, and reconstruction separately to identify bottlenecks.</td></tr>
+<tr><td>Dec 4–6</td><td>Implement batched optical filtering and inverse FFT execution for the full-resolution simulator, and compare it against the sequential full-resolution implementation.</td><td>Experiment with different memory layouts for storing intermediate optical fields, grouping values either by optical mode or by pixel. Compare their effects on memory access efficiency and intensity accumulation performance.</td></tr>
+<tr><td>Dec 7–10</td><td>Compare sequential and batched reduced-resolution implementations with 1, 4, 8, 16, and 24 optical modes. Measure total runtime, optical-processing runtime, and numerical accuracy against the full-resolution baseline and OpenILT.</td><td>Compare the final full-resolution and reduced-resolution implementations at image sizes 256, 512, 1024, 2048, 4096, and 8192. Measure overall speedup and determine how it changes with image size.</td></tr>
+<tr><td>Dec 7–10</td><td colspan="2">Yash and Daniel: analyze the measurements, prepare graphs, write the final report, and prepare the poster.</td></tr>
+<tr><td>Dec 11</td><td colspan="2">Poster session.</td></tr>
+<tr><td>Stretch</td><td colspan="2">Yash and Daniel: if the main experiments are complete, extend the implementation to process multiple masks concurrently and measure throughput relative to separate simulations.</td></tr>
 </table>
 
 <p>ps: if you're curious we have another idea - <a href="https://docs.google.com/document/d/1hI0W1urpqhrOlqaJPBzhmfJl1Fp6bdgLynLQTjpfNF8/edit">a work-stealing runtime with heartbeat scheduling</a></p>
