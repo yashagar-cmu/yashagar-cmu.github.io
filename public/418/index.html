@@ -4,47 +4,1380 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>GPU-Accelerated Computational Lithography Simulation</title>
+<meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#06080d" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f3f4f8" media="(prefers-color-scheme: light)">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap">
+<style>
+/* ---------- tokens ---------- */
+:root{
+  --bg:#06080d;
+  --surface:rgba(15,20,32,.74);
+  --surface-2:rgba(21,27,43,.9);
+  --line:rgba(150,162,220,.13);
+  --line-strong:rgba(150,162,220,.25);
+  --text:#eceff7;
+  --text-2:#bec5d7;
+  --muted:#8e97ad;
+  --uv:#a294ff;
+  --amber:#ffb547;
+  --link:#c6bcff;
+  --link-hover:#ffcf7a;
+  --daniel:#7391ff;
+  --yash:#ffb547;
+  --tint-d:rgba(115,145,255,.06);
+  --tint-y:rgba(255,181,71,.05);
+  --grid-minor:rgba(143,125,255,.05);
+  --grid-major:rgba(143,125,255,.10);
+  --glow:rgba(93,107,255,.20);
+  --shadow:0 40px 90px -45px rgba(70,60,230,.6);
+  /* instrument screens stay dark in both themes */
+  --screen:#070a11;
+  --screen-2:#0a0e17;
+  --screen-line:rgba(143,125,255,.17);
+  --screen-text:#d6dbe9;
+  --screen-muted:#8a92a9;
+  --sans:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --display:"Space Grotesk","IBM Plex Sans",system-ui,sans-serif;
+  --mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  color-scheme:dark;
+}
+@media (prefers-color-scheme: light){
+  :root{
+    --bg:#f3f4f8;
+    --surface:rgba(255,255,255,.84);
+    --surface-2:rgba(246,247,252,.96);
+    --line:rgba(28,36,80,.12);
+    --line-strong:rgba(28,36,80,.22);
+    --text:#0b1020;
+    --text-2:#2a3250;
+    --muted:#535d78;
+    --uv:#5641d4;
+    --amber:#9e5700;
+    --link:#4632c4;
+    --link-hover:#9e5700;
+    --daniel:#3352d6;
+    --yash:#b26500;
+    --tint-d:rgba(51,82,214,.05);
+    --tint-y:rgba(178,101,0,.055);
+    --grid-minor:rgba(40,50,120,.05);
+    --grid-major:rgba(40,50,120,.095);
+    --glow:rgba(90,69,216,.10);
+    --shadow:0 34px 70px -42px rgba(25,25,90,.5);
+    color-scheme:light;
+  }
+}
+
+/* ---------- base ---------- */
+*,*::before,*::after{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body{
+  margin:0;min-height:100vh;position:relative;
+  background:var(--bg);color:var(--text-2);
+  font:400 1.03rem/1.65 var(--sans);
+  -webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;
+}
+/* wafer die grid */
+body::before{
+  content:"";position:fixed;inset:0;z-index:-2;pointer-events:none;
+  background-image:
+    radial-gradient(1100px 560px at 80% -10%,var(--glow),transparent 62%),
+    linear-gradient(var(--grid-major) 1px,transparent 1px),
+    linear-gradient(90deg,var(--grid-major) 1px,transparent 1px),
+    linear-gradient(var(--grid-minor) 1px,transparent 1px),
+    linear-gradient(90deg,var(--grid-minor) 1px,transparent 1px);
+  background-size:auto,192px 144px,192px 144px,24px 24px,24px 24px;
+  -webkit-mask-image:linear-gradient(to bottom,#000 0,rgba(0,0,0,.6) 50%,rgba(0,0,0,.3) 100%);
+          mask-image:linear-gradient(to bottom,#000 0,rgba(0,0,0,.6) 50%,rgba(0,0,0,.3) 100%);
+}
+
+a{
+  color:var(--link);
+  text-decoration-line:underline;text-decoration-thickness:1px;text-underline-offset:3px;
+  text-decoration-color:color-mix(in srgb,currentColor 40%,transparent);
+  transition:color .15s,text-decoration-color .15s;
+}
+a:hover{color:var(--link-hover);text-decoration-color:currentColor}
+:focus-visible{outline:2px solid var(--amber);outline-offset:3px;border-radius:3px}
+code{font-family:var(--mono);font-size:.86em;color:var(--text);background:var(--surface-2);border:1px solid var(--line);border-radius:4px;padding:.05em .35em;overflow-wrap:anywhere}
+sup{line-height:0}
+.sr-only{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+
+.wrap{width:min(1180px,100% - 48px);margin-inline:auto}
+@media (max-width:600px){.wrap{width:calc(100% - 32px)}}
+
+/* ---------- hero ---------- */
+main{counter-reset:sec}
+.top{
+  display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.08fr);grid-template-rows:auto 1fr;
+  column-gap:clamp(36px,5vw,76px);padding-top:clamp(36px,7vw,92px);
+}
+.intro{grid-column:1;grid-row:1}
+.viz{grid-column:2;grid-row:1 / span 2;align-self:start}
+.summary{grid-column:1;grid-row:2;margin-top:clamp(40px,5vw,60px)}
+@media (max-width:960px){
+  .top{grid-template-columns:minmax(0,1fr);grid-template-rows:none}
+  .intro,.viz,.summary{grid-column:1;grid-row:auto}
+  .viz{margin-top:34px;width:100%;max-width:640px;justify-self:center}
+  .summary{margin-top:56px}
+}
+
+.eyebrow{display:flex;align-items:center;gap:10px;margin:0 0 22px;font:500 12px/1 var(--mono);letter-spacing:.14em;color:var(--uv)}
+.eyebrow::before{content:"";width:26px;height:1px;background:currentColor}
+.eyebrow b{font-weight:500;color:var(--muted)}
+h1{
+  margin:0 0 28px;color:var(--text);
+  font:600 clamp(2.2rem,1.35rem + 3vw,3.5rem)/1.03 var(--display);letter-spacing:-.03em;
+  text-wrap:balance;
+}
+.course{
+  display:inline-flex;align-items:center;gap:10px;margin:0 0 20px;padding:7px 12px;
+  font:500 12.5px/1.4 var(--mono);color:var(--text);
+  background:var(--surface);border:1px solid var(--line-strong);border-radius:6px;
+}
+.course::before{content:"";flex:none;width:7px;height:7px;border-radius:1px;background:var(--amber);box-shadow:0 0 10px var(--amber)}
+.meta{margin:0;padding:11px 0;border-top:1px dashed var(--line-strong);color:var(--text);font-size:1rem;overflow-wrap:anywhere}
+.meta:last-child{border-bottom:1px dashed var(--line-strong)}
+.meta .k{display:inline-block;min-width:8.6rem;font:500 12.5px/1 var(--mono);color:var(--muted)}
+.meta a{font-family:var(--mono);font-size:.92rem}
+@media (max-width:480px){.meta .k{display:block;min-width:0;margin-bottom:6px}}
+
+/* ---------- section headings ---------- */
+h2{
+  counter-increment:sec;display:flex;align-items:center;gap:14px;margin:0 0 22px;color:var(--text);
+  font:600 clamp(1.45rem,1.15rem + .9vw,1.85rem)/1.15 var(--display);letter-spacing:-.015em;
+}
+h2::before{
+  content:counter(sec,decimal-leading-zero);
+  content:counter(sec,decimal-leading-zero) / "";
+  flex:none;padding:5px 7px;font:500 11.5px/1 var(--mono);letter-spacing:.06em;color:var(--uv);
+  border:1px solid color-mix(in srgb,var(--uv) 45%,transparent);border-radius:4px;
+  background:color-mix(in srgb,var(--uv) 8%,transparent);
+}
+h2::after{
+  content:"";flex:1;height:7px;min-width:24px;
+  background:
+    radial-gradient(circle,var(--uv) 0 2.4px,transparent 3px) left center/7px 7px no-repeat,
+    linear-gradient(90deg,var(--line-strong),transparent) 0 50%/100% 1px no-repeat;
+}
+.section{margin-top:clamp(72px,9vw,120px)}
+.summary p{margin:0;max-width:64ch;font-size:1.08rem;line-height:1.75;color:var(--text-2)}
+
+/* ---------- instrument panels ---------- */
+.panel{
+  margin:0;color:var(--screen-text);background:var(--screen);
+  border:1px solid rgba(143,125,255,.24);border-radius:12px;overflow:hidden;
+  box-shadow:var(--shadow),0 0 0 1px rgba(0,0,0,.25);
+}
+.bar{
+  display:flex;align-items:center;gap:10px;min-height:38px;padding:0 8px 0 12px;
+  background:linear-gradient(180deg,#0e1322,#0a0e18);border-bottom:1px solid var(--screen-line);
+  font:500 11.5px/1 var(--mono);letter-spacing:.04em;color:var(--screen-muted);
+}
+.bar .sq{display:flex;gap:5px}
+.bar .sq i{width:7px;height:7px;border-radius:1px;background:#262c42}
+.bar .sq i:first-child{background:#8f7dff}
+.bar .sq i:nth-child(2){background:#ffb547}
+.bar .name{color:var(--screen-text);white-space:nowrap}
+.bar .sp{flex:1}
+.live{display:inline-flex;align-items:center;gap:7px;color:#ffcf7a;white-space:nowrap}
+.live::before{content:"";width:6px;height:6px;border-radius:50%;background:#ffb547;box-shadow:0 0 8px #ffb547;animation:pulse 1.8s ease-in-out infinite}
+.live[data-on="false"]{color:var(--screen-muted)}
+.live[data-on="false"]::before{background:#4a5168;box-shadow:none;animation:none}
+@keyframes pulse{50%{opacity:.35}}
+.ibtn{
+  display:grid;place-items:center;width:30px;height:28px;padding:0;cursor:pointer;
+  color:#b3bad0;background:transparent;border:1px solid transparent;border-radius:6px;
+}
+.ibtn:hover{color:#fff;border-color:rgba(143,125,255,.45)}
+.ibtn svg{width:14px;height:14px}
+.ibtn:focus-visible,.btn:focus-visible{outline:2px solid #ffb547;outline-offset:2px}
+
+.stage{position:relative;aspect-ratio:1/1;background:var(--screen);overflow:hidden}
+.stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:crosshair}
+.fid{position:absolute;width:13px;height:13px;pointer-events:none;opacity:.75}
+.fid::before,.fid::after{content:"";position:absolute;background:#ffb547}
+.fid::before{left:6px;top:0;width:1px;height:13px}
+.fid::after{top:6px;left:0;width:13px;height:1px}
+.fid.tl{top:9px;left:9px}.fid.tr{top:9px;right:9px}.fid.bl{bottom:9px;left:9px}.fid.br{bottom:9px;right:9px}
+.chips{position:absolute;inset:0;pointer-events:none}
+.chip{
+  position:absolute;top:9px;left:30px;padding:5px 7px;border-radius:4px;
+  font:500 10.5px/1 var(--mono);letter-spacing:.1em;color:#ece9ff;
+  background:rgba(7,10,17,.78);border:1px solid rgba(143,125,255,.38);
+}
+.chip:nth-child(2),.chip:nth-child(3){display:none}
+.chips[data-mode="compare"] .chip{display:block}
+.chips[data-mode="compare"] .chip:nth-child(1){left:30px}
+.chips[data-mode="compare"] .chip:nth-child(2){left:calc(33.333% + 8px)}
+.chips[data-mode="compare"] .chip:nth-child(3){left:calc(66.667% + 8px)}
+.chip.amber{color:#ffe1ad;border-color:rgba(255,181,71,.45)}
+
+.controls{display:grid;gap:13px;padding:13px 14px 14px;background:var(--screen-2);border-top:1px solid var(--screen-line)}
+.pipe{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.pipe .ar{font:500 12px/1 var(--mono);color:#5d6680}
+.pipe .grow{flex:1;min-width:4px}
+.btn{
+  padding:8px 10px;cursor:pointer;white-space:nowrap;
+  font:500 12px/1 var(--mono);color:#b3bad0;background:transparent;
+  border:1px solid rgba(143,125,255,.24);border-radius:6px;
+  transition:color .15s,border-color .15s,background .15s,box-shadow .15s;
+}
+.btn:hover{color:#fff;border-color:rgba(143,125,255,.6)}
+.btn[aria-pressed="true"]{
+  color:#fff;background:rgba(143,125,255,.2);border-color:rgba(160,145,255,.8);
+  box-shadow:0 0 18px -6px rgba(143,125,255,.9);
+}
+.btn.ghost{border-style:dashed}
+.sliders{display:grid;grid-template-columns:1fr 1fr;gap:10px 22px}
+@media (max-width:520px){
+  .sliders{grid-template-columns:1fr}
+  .pipe{gap:4px}
+  .pipe .btn{font-size:11px;padding:7px 7px}
+}
+.sl{display:grid;grid-template-columns:5.4rem minmax(0,1fr) 3.8rem;align-items:center;gap:8px;font:500 11.5px/1 var(--mono);color:var(--screen-muted)}
+.sl output{text-align:right;color:#ffcf7a;font-variant-numeric:tabular-nums}
+input[type=range]{
+  --p:50%;-webkit-appearance:none;appearance:none;width:100%;height:20px;margin:0;background:transparent;cursor:pointer;
+}
+input[type=range]::-webkit-slider-runnable-track{height:2px;border-radius:2px;background:linear-gradient(90deg,#9d8cff 0 var(--p),rgba(143,125,255,.22) var(--p) 100%)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:12px;height:12px;margin-top:-5px;border:0;border-radius:2px;background:#ffb547;box-shadow:0 0 0 4px rgba(255,181,71,.16)}
+input[type=range]::-moz-range-track{height:2px;border-radius:2px;background:rgba(143,125,255,.22)}
+input[type=range]::-moz-range-progress{height:2px;border-radius:2px;background:#9d8cff}
+input[type=range]::-moz-range-thumb{width:12px;height:12px;border:0;border-radius:2px;background:#ffb547;box-shadow:0 0 0 4px rgba(255,181,71,.16)}
+input[type=range]:focus-visible{outline:2px solid #ffb547;outline-offset:2px}
+.status{
+  display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 14px;padding:8px 14px;
+  font:400 11px/1.35 var(--mono);color:var(--screen-muted);background:var(--screen);border-top:1px solid var(--screen-line);
+}
+.status .ro{color:#cfd5e6;white-space:pre;font-variant-numeric:tabular-nums}
+
+/* ---------- exposure tool ---------- */
+.panel.section{margin-top:clamp(72px,9vw,120px)}
+.tool-stage{
+  position:relative;aspect-ratio:16/9;overflow:hidden;
+  background:
+    radial-gradient(ellipse 70% 60% at 50% 42%,rgba(40,44,96,.55) 0%,rgba(7,10,17,0) 72%),
+    linear-gradient(rgba(143,125,255,.045) 1px,transparent 1px) 0 0/32px 32px,
+    linear-gradient(90deg,rgba(143,125,255,.045) 1px,transparent 1px) 0 0/32px 32px,
+    var(--screen);
+}
+.tool-stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:grab;touch-action:pan-y}
+.tool-stage canvas.drag{cursor:grabbing}
+.tool-stage{-webkit-user-select:none;user-select:none}
+.tlab{position:absolute;left:0;top:0;display:flex;align-items:center;pointer-events:none;white-space:nowrap;will-change:transform;font:500 11px/1 var(--mono);color:#c8cee0}
+.tlab .tx{padding:3px 5px;border-radius:3px;background:rgba(7,10,17,.62)}
+.tlab .ln{width:20px;height:1px;margin:0 2px 0 3px;background:rgba(160,145,255,.75)}
+.tlab .dt{width:4px;height:4px;border-radius:1px;background:#ffb547}
+.tlab.r{flex-direction:row-reverse}
+.tlab.r .ln{margin:0 3px 0 2px}
+.hud{position:absolute;left:14px;bottom:12px;display:flex;align-items:center;gap:10px;pointer-events:none;font:500 10.5px/1 var(--mono);letter-spacing:.08em;color:var(--screen-muted)}
+.hud .ph{min-width:6.5ch;color:#ffcf7a}
+.hud .meter{width:110px;height:3px;overflow:hidden;border-radius:2px;background:rgba(143,125,255,.18)}
+.hud .meter i{display:block;height:100%;width:0;background:linear-gradient(90deg,#8f7dff,#ffb547)}
+@media (max-width:600px){.tool-stage{aspect-ratio:3/4}.hud .meter{width:80px}.tlab{font-size:10px}.tlab .ln{width:12px}}
+
+/* ---------- documents ---------- */
+.docs{list-style:none;margin:0;padding:0;display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr))}
+.doc{
+  position:relative;display:flex;align-items:center;gap:16px;height:100%;min-height:92px;padding:16px 18px;
+  color:var(--text);text-decoration:none;background:var(--surface);
+  border:1px solid var(--line-strong);border-radius:10px;
+  transition:border-color .2s,transform .2s,background .2s,box-shadow .2s;
+}
+a.doc:hover{color:var(--text);border-color:color-mix(in srgb,var(--uv) 70%,transparent);transform:translateY(-2px);box-shadow:0 18px 40px -26px color-mix(in srgb,var(--uv) 80%,transparent)}
+.doc .ic{flex:none;width:34px;height:42px;color:var(--uv)}
+.doc .tx{display:grid;gap:4px;min-width:0}
+.doc .t{font:500 1rem/1.35 var(--sans)}
+.doc .p{font:400 11.5px/1.2 var(--mono);color:var(--muted);overflow-wrap:anywhere}
+.doc .go{margin-left:auto;flex:none;font:500 15px/1 var(--mono);color:var(--muted);transition:transform .2s,color .2s}
+a.doc:hover .go{color:var(--amber);transform:translate(2px,-2px)}
+.doc.pending{color:var(--text-2);background:transparent;border-style:dashed}
+.doc.pending .ic{color:var(--muted)}
+
+/* ---------- schedule ---------- */
+.lede{margin:0 0 8px;max-width:70ch;color:var(--muted)}
+.sched h3{display:flex;align-items:center;gap:11px;margin:38px 0 14px;color:var(--text);font:600 1.15rem/1.2 var(--display);letter-spacing:-.01em}
+.sched h3::before{content:"";flex:none;width:10px;height:10px;border-radius:2px}
+.done h3::before{background:var(--uv);box-shadow:0 0 0 3px color-mix(in srgb,var(--uv) 22%,transparent)}
+.plan h3::before{border:1.5px solid var(--amber)}
+.tbl{border-radius:10px;overflow:hidden}
+.tbl{position:relative}
+.tbl::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;z-index:1;pointer-events:none}
+.done .tbl{background:var(--surface);border:1px solid var(--line-strong)}
+.done .tbl::before{background:var(--uv)}
+.plan .tbl{background:color-mix(in srgb,var(--surface) 55%,transparent);border:1px dashed var(--line-strong)}
+.plan .tbl::before{background:repeating-linear-gradient(to bottom,var(--amber) 0 6px,transparent 6px 12px)}
+.tbl table{width:100%;border-collapse:collapse;font-size:.96rem;line-height:1.6}
+.tbl col.c-date{width:9.5rem}
+.tbl th,.tbl td{padding:14px 18px;text-align:left;vertical-align:top;border-top:1px solid var(--line)}
+.plan .tbl tbody tr > *{border-top-style:dashed}
+.tbl thead th{
+  border-top:0;padding-top:12px;padding-bottom:12px;background:var(--surface-2);
+  font:500 12px/1.2 var(--mono);letter-spacing:.06em;color:var(--muted);
+}
+.tbl thead th.who{color:var(--text)}
+.tbl thead th.who::before{content:"";display:inline-block;width:8px;height:8px;margin-right:9px;border-radius:2px;vertical-align:1px}
+.tbl thead th.wd{box-shadow:inset 0 -2px 0 var(--daniel)}
+.tbl thead th.wy{box-shadow:inset 0 -2px 0 var(--yash)}
+.tbl thead th.wd::before{background:var(--daniel)}
+.tbl thead th.wy::before{background:var(--yash)}
+.tbl tbody th{font:500 12.5px/1.75 var(--mono);color:var(--text);white-space:nowrap}
+.tbl tbody th::before{content:"";display:inline-block;width:7px;height:7px;margin-right:10px;border-radius:1px;vertical-align:1px}
+.done .tbl tbody th::before{background:var(--uv)}
+.plan .tbl tbody th::before{border:1px solid var(--amber)}
+.tbl td{color:var(--text-2)}
+.tbl td.d{background:var(--tint-d)}
+.tbl td.y{background:var(--tint-y)}
+.tbl td.both{background:linear-gradient(90deg,var(--tint-d),var(--tint-y))}
+.tbl tbody tr{transition:background .15s}
+.tbl tbody tr:hover{background:color-mix(in srgb,var(--uv) 5%,transparent)}
+.tbl tr.stretch th{color:var(--muted);font-style:italic}
+.tbl tr.stretch th::before{border-style:dotted}
+.tbl tr.stretch td{color:var(--muted)}
+
+@media (max-width:720px){
+  .tbl table,.tbl thead,.tbl tbody,.tbl tr,.tbl th,.tbl td{display:block;width:auto}
+  .tbl colgroup{display:none}
+  .tbl thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+  .tbl tbody tr{padding:14px 14px 16px;border-top:1px solid var(--line)}
+  .plan .tbl tbody tr{border-top-style:dashed}
+  .tbl tbody tr:first-child{border-top:0}
+  .tbl tbody th{padding:0 0 2px;border:0}
+  .tbl td{margin-top:8px;padding:9px 12px 10px;border:0;border-left:2px solid var(--line-strong);border-radius:2px 6px 6px 2px}
+  .tbl td.d{border-left-color:var(--daniel)}
+  .tbl td.y{border-left-color:var(--yash)}
+  .tbl td.both{border-image:linear-gradient(to bottom,var(--daniel),var(--yash)) 1;border-left-width:2px;border-left-style:solid}
+  .plan .tbl tbody tr > *{border-top:0}
+  .tbl td::before{content:attr(data-label);display:block;margin-bottom:3px;font:500 10.5px/1.4 var(--mono);letter-spacing:.08em;color:var(--muted)}
+}
+
+/* ---------- footer ---------- */
+.foot{margin-top:clamp(72px,9vw,120px);margin-bottom:64px;padding-top:22px;border-top:1px solid var(--line);position:relative}
+.foot::before{content:"";position:absolute;top:-4px;left:0;width:7px;height:7px;border-radius:50%;background:var(--uv)}
+.ps{margin:0;color:var(--muted)}
+.ps .k{font:600 12.5px/1 var(--mono);color:var(--amber)}
+
+@media (prefers-reduced-motion: reduce){
+  *,*::before,*::after{transition:none!important;animation:none!important}
+}
+</style>
 </head>
 <body>
-<h1>GPU-Accelerated Computational Lithography Simulation</h1>
-<p>15-418/618 Final Project, Fall 2026</p>
-<p>Team Members: Yash Agarwal, Daniel Fields</p>
-<p>Project URL: <a href="https://yash-agarwal.org/418">https://yash-agarwal.org/418</a></p>
+<main>
+  <div class="wrap top">
+    <header class="intro">
+      <p class="eyebrow" aria-hidden="true" data-deco>~/418 <b>// litho-sim</b></p>
+      <h1>GPU-Accelerated Computational Lithography Simulation</h1>
+      <p class="course">15-418/618 Final Project, Fall 2026</p>
+      <p class="meta"><span class="k">Team Members:</span> Yash Agarwal, Daniel Fields</p>
+    </header>
 
-<h2>Summary</h2>
-<p>We plan to implement and optimize a GPU-based computational lithography simulator using C++ and CUDA. We will first implement a baseline simulator using full-resolution FFTs, and then implement a more efficient algorithm that reduces the sizes of the intermediate FFTs. We will experiment with several parallelization strategies, including batching optical computations, parallel reductions, memory layout optimizations, and kernel fusion, and compare their performance on NVIDIA GPUs.</p>
+    <figure class="viz panel" data-deco>
+      <div class="bar">
+        <span class="sq" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span class="name">litho.view</span>
+        <span class="sp"></span>
+        <span class="live" id="live" data-on="true" aria-hidden="true">auto</span>
+        <button class="ibtn" id="play" type="button" aria-label="Pause animation" title="Pause / play">
+          <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><g id="ico-pause" fill="currentColor"><rect x="3.5" y="2.5" width="3" height="11" rx=".5"/><rect x="9.5" y="2.5" width="3" height="11" rx=".5"/></g><path id="ico-play" d="M4.5 2.5v11l9-5.5z" fill="currentColor" style="display:none"/></svg>
+        </button>
+        <button class="ibtn" id="reroll" type="button" aria-label="Generate a new mask layout" title="New layout">
+          <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M13 8a5 5 0 1 1-1.6-3.7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M13.6 1.8v3.4h-3.4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+      </div>
+      <div class="stage" id="stage">
+        <canvas id="litho" role="img" aria-label="Illustrative animation of the lithography imaging pipeline: a procedurally generated photomask layout, its band-limited aerial image, and the thresholded resist contour."></canvas>
+        <div class="chips" id="chips" data-mode="single" aria-hidden="true"><span class="chip">MASK</span><span class="chip">AERIAL</span><span class="chip amber">RESIST</span></div>
+        <span class="fid tl" aria-hidden="true"></span><span class="fid tr" aria-hidden="true"></span><span class="fid bl" aria-hidden="true"></span><span class="fid br" aria-hidden="true"></span>
+      </div>
+      <div class="controls">
+        <div class="pipe" role="group" aria-label="View">
+          <button class="btn" type="button" data-stage="0" aria-pressed="true">mask</button>
+          <span class="ar" aria-hidden="true">&rarr;</span>
+          <button class="btn" type="button" data-stage="1" aria-pressed="false">aerial image</button>
+          <span class="ar" aria-hidden="true">&rarr;</span>
+          <button class="btn" type="button" data-stage="2" aria-pressed="false">resist contour</button>
+          <span class="grow"></span>
+          <button class="btn ghost" type="button" data-stage="3" aria-pressed="false">compare</button>
+        </div>
+        <div class="sliders">
+          <label class="sl"><span>defocus</span><input type="range" id="defocus" min="0" max="1" step="0.01" value="0.10"><output id="defocus-out" for="defocus">0.10 &lambda;</output></label>
+          <label class="sl"><span>threshold</span><input type="range" id="thr" min="0.10" max="0.70" step="0.01" value="0.30"><output id="thr-out" for="thr">0.30</output></label>
+        </div>
+      </div>
+      <div class="status" aria-hidden="true">
+        <span id="status-l">SOCS &middot; K=6 &middot; 256&times;256 &middot; illustrative</span>
+        <span class="ro" id="readout">x ---  y ---  I -----</span>
+      </div>
+    </figure>
 
-<h2>Documents</h2>
-<ul>
-<li><a href="/418/proposal.pdf">Project proposal (PDF)</a></li>
-<li><a href="/418/milestone.pdf">Milestone report (PDF)</a></li>
-<li>Final report (due December 10)</li>
-</ul>
+    <section class="summary" aria-labelledby="h-summary">
+      <h2 id="h-summary">Summary</h2>
+      <p>We plan to implement and optimize a GPU-based computational lithography simulator using C++ and CUDA. We will first implement a baseline simulator using full-resolution FFTs, and then implement a more efficient algorithm that reduces the sizes of the intermediate FFTs. We will experiment with several parallelization strategies, including batching optical computations, parallel reductions, memory layout optimizations, and kernel fusion, and compare their performance on NVIDIA GPUs.</p>
+    </section>
+  </div>
 
-<h2>Schedule</h2>
-<p>Updated November 23 (milestone). Completed work first, then the revised plan in half-week increments.</p>
+  <div class="wrap">
+    <figure class="panel tool section" data-deco>
+      <div class="bar">
+        <span class="sq" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span class="name">exposure.tool</span>
+        <span class="sp"></span>
+        <span class="live" id="tool-live" data-on="true" aria-hidden="true">auto</span>
+        <button class="ibtn" id="tool-play" type="button" aria-label="Pause exposure animation" title="Pause / play">
+          <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><g id="tool-ico-pause" fill="currentColor"><rect x="3.5" y="2.5" width="3" height="11" rx=".5"/><rect x="9.5" y="2.5" width="3" height="11" rx=".5"/></g><path id="tool-ico-play" d="M4.5 2.5v11l9-5.5z" fill="currentColor" style="display:none"/></svg>
+        </button>
+        <button class="ibtn" id="tool-reroll" type="button" aria-label="Generate a new mask layout" title="New layout">
+          <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M13 8a5 5 0 1 1-1.6-3.7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M13.6 1.8v3.4h-3.4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+      </div>
+      <div class="tool-stage" id="tool-stage">
+        <canvas id="tool-cv" role="img" aria-label="Illustrative 3D view of a lithography exposure tool: ultraviolet light passes down through a condenser lens and the clear areas of the photomask (reticle) carrying the layout shown above; a projection lens focuses the pattern onto a wafer, die by die."></canvas>
+        <div class="hud" aria-hidden="true"><span class="ph" id="tool-phase">expose</span><span class="meter"><i id="dose-bar"></i></span><span>dose</span></div>
+      </div>
+      <div class="status" aria-hidden="true">
+        <span>projection lithography &middot; step &amp; repeat &middot; illustrative</span>
+        <span>drag to rotate &middot; linked to litho.view</span>
+      </div>
+    </figure>
 
-<h3>Completed</h3>
-<table border="1" cellpadding="6">
-<tr><th>Dates</th><th>Daniel</th><th>Yash</th></tr>
-<tr><td>Nov 10–15</td><td colspan="2">Studied the OpenILT simulator, its optical kernels and reference outputs; planned the baseline C++/CUDA simulator.</td></tr>
-<tr><td>Nov 16–22</td><td>Implemented the reduced-resolution (Fourier interpolation) simulator, exported the OpenILT mask, kernels and reference intensity, and wrote the comparison against OpenILT.</td><td>Implemented the full-resolution baseline simulator, the GHC build, and the benchmark and profiling setup (image-size and kernel-count sweeps, Nsight Systems).</td></tr>
-<tr><td>Nov 23</td><td colspan="2">Validated both simulators against OpenILT (RMSE ≈ 2.7×10<sup>−8</sup>); reduced resolution is 9.2× faster at 2048×2048. Milestone report.</td></tr>
-</table>
+    <section class="section" aria-labelledby="h-docs">
+      <h2 id="h-docs">Documents</h2>
+      <ul class="docs">
+        <li><a class="doc" href="/418/proposal.pdf"><svg class="ic" viewBox="0 0 34 42" aria-hidden="true" focusable="false"><path d="M2.5 1.5h20l9 9v30h-29z" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M22.5 1.5v9h9" fill="none" stroke="currentColor" stroke-width="1.3"/><g fill="currentColor" opacity=".55"><rect x="7" y="16" width="14" height="3"/><rect x="7" y="22" width="20" height="3"/><rect x="7" y="28" width="9" height="3"/><rect x="19" y="28" width="3" height="3"/><rect x="24" y="28" width="3" height="3"/></g></svg><span class="tx"><span class="t">Project proposal (PDF)</span><span class="p" aria-hidden="true" data-deco>/418/proposal.pdf</span></span><span class="go" aria-hidden="true">&nearr;</span></a></li>
+        <li><a class="doc" href="/418/milestone.pdf"><svg class="ic" viewBox="0 0 34 42" aria-hidden="true" focusable="false"><path d="M2.5 1.5h20l9 9v30h-29z" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M22.5 1.5v9h9" fill="none" stroke="currentColor" stroke-width="1.3"/><g fill="currentColor" opacity=".55"><rect x="7" y="16" width="3" height="15"/><rect x="12" y="16" width="3" height="15"/><rect x="17" y="16" width="3" height="10"/><rect x="17" y="28" width="10" height="3"/><rect x="22" y="16" width="5" height="5"/></g></svg><span class="tx"><span class="t">Milestone report (PDF)</span><span class="p" aria-hidden="true" data-deco>/418/milestone.pdf</span></span><span class="go" aria-hidden="true">&nearr;</span></a></li>
+        <li><span class="doc pending"><svg class="ic" viewBox="0 0 34 42" aria-hidden="true" focusable="false"><path d="M2.5 1.5h20l9 9v30h-29z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-dasharray="3 2.5"/><path d="M22.5 1.5v9h9" fill="none" stroke="currentColor" stroke-width="1.3"/><circle cx="17" cy="25" r="7" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M17 21v4.5l3 2" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg><span class="tx"><span class="t">Final report (due December 10)</span></span></span></li>
+      </ul>
+    </section>
 
-<h3>Plan</h3>
-<table border="1" cellpadding="6">
-<tr><th>Dates</th><th>Daniel</th><th>Yash</th></tr>
-<tr><td>Nov 24–26</td><td>Implement batched optical filtering across modes and use cufftPlanMany() to perform the reduced-resolution inverse FFTs together.</td><td>Implement intensity accumulation using one thread per pixel to combine contributions across all optical modes in one launch.</td></tr>
-<tr><td>Nov 27–29</td><td>Compare sequential and batched optical FFT execution with 1, 4, 8, 16, and 24 modes, and validate the outputs.</td><td>Implement intensity accumulation using multiple threads per pixel across optical modes and compare it against the one-thread-per-pixel approach.</td></tr>
-<tr><td>Nov 30–Dec 3</td><td>Combine mask FFT normalization with optical filtering to eliminate the separate full-resolution normalization kernel, and measure its performance.</td><td>Profile the initial mask FFT, optical filtering, optical inverse FFTs, intensity accumulation, and reconstruction separately to identify bottlenecks.</td></tr>
-<tr><td>Dec 4–6</td><td>Implement batched optical filtering and inverse FFT execution for the full-resolution simulator, and compare it against the sequential full-resolution implementation.</td><td>Experiment with different memory layouts for storing intermediate optical fields, grouping values either by optical mode or by pixel. Compare their effects on memory access efficiency and intensity accumulation performance.</td></tr>
-<tr><td>Dec 7–10</td><td>Compare sequential and batched reduced-resolution implementations with 1, 4, 8, 16, and 24 optical modes. Measure total runtime, optical-processing runtime, and numerical accuracy against the full-resolution baseline and OpenILT.</td><td>Compare the final full-resolution and reduced-resolution implementations at image sizes 256, 512, 1024, 2048, 4096, and 8192. Measure overall speedup and determine how it changes with image size.</td></tr>
-<tr><td>Dec 7–10</td><td colspan="2">Yash and Daniel: analyze the measurements, prepare graphs, write the final report, and prepare the poster.</td></tr>
-<tr><td>Dec 11</td><td colspan="2">Poster session.</td></tr>
-<tr><td>Stretch</td><td colspan="2">Yash and Daniel: if the main experiments are complete, extend the implementation to process multiple masks concurrently and measure throughput relative to separate simulations.</td></tr>
-</table>
+    <section class="section" aria-labelledby="h-sched">
+      <h2 id="h-sched">Schedule</h2>
+      <p class="lede">Updated November 23 (milestone). Completed work first, then the revised plan in half-week increments.</p>
 
-<p>ps: if you're curious we have another idea - <a href="https://docs.google.com/document/d/1hI0W1urpqhrOlqaJPBzhmfJl1Fp6bdgLynLQTjpfNF8/edit">a work-stealing runtime with heartbeat scheduling</a></p>
+      <div class="sched done">
+        <h3>Completed</h3>
+        <div class="tbl">
+          <table role="table">
+            <colgroup><col class="c-date"><col><col></colgroup>
+            <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Dates</th><th role="columnheader" scope="col" class="who wd">Daniel</th><th role="columnheader" scope="col" class="who wy">Yash</th></tr></thead>
+            <tbody role="rowgroup">
+              <tr role="row"><th role="rowheader" scope="row">Nov 10–15</th><td role="cell" colspan="2" class="both" data-label="Daniel + Yash">Studied the OpenILT simulator, its optical kernels and reference outputs; planned the baseline C++/CUDA simulator.</td></tr>
+              <tr role="row"><th role="rowheader" scope="row">Nov 16–22</th><td role="cell" class="d" data-label="Daniel">Implemented the reduced-resolution (Fourier interpolation) simulator, exported the OpenILT mask, kernels and reference intensity, and wrote the comparison against OpenILT.</td><td role="cell" class="y" data-label="Yash">Implemented the full-resolution baseline simulator, the GHC build, and the benchmark and profiling setup (image-size and kernel-count sweeps, Nsight Systems).</td></tr>
+              <tr role="row"><th role="rowheader" scope="row">Nov 23</th><td role="cell" colspan="2" class="both" data-label="Daniel + Yash">Validated both simulators against OpenILT (RMSE ≈ 2.7×10<sup>−8</sup>); reduced resolution is 9.2× faster at 2048×2048. Milestone report.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="sched plan">
+        <h3>Plan</h3>
+        <div class="tbl">
+          <table role="table">
+            <colgroup><col class="c-date"><col><col></colgroup>
+            <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Dates</th><th role="columnheader" scope="col" class="who wd">Daniel</th><th role="columnheader" scope="col" class="who wy">Yash</th></tr></thead>
+            <tbody role="rowgroup">
+              <tr role="row"><th role="rowheader" scope="row">Nov 24–26</th><td role="cell" class="d" data-label="Daniel">Implement batched optical filtering across modes and use <code>cufftPlanMany()</code> to perform the reduced-resolution inverse FFTs together.</td><td role="cell" class="y" data-label="Yash">Implement intensity accumulation using one thread per pixel to combine contributions across all optical modes in one launch.</td></tr>
+              <tr role="row"><th role="rowheader" scope="row">Nov 27–29</th><td role="cell" class="d" data-label="Daniel">Compare sequential and batched optical FFT execution with 1, 4, 8, 16, and 24 modes, and validate the outputs.</td><td role="cell" class="y" data-label="Yash">Implement intensity accumulation using multiple threads per pixel across optical modes and compare it against the one-thread-per-pixel approach.</td></tr>
+              <tr role="row"><th role="rowheader" scope="row">Nov 30–Dec 3</th><td role="cell" class="d" data-label="Daniel">Combine mask FFT normalization with optical filtering to eliminate the separate full-resolution normalization kernel, and measure its performance.</td><td role="cell" class="y" data-label="Yash">Profile the initial mask FFT, optical filtering, optical inverse FFTs, intensity accumulation, and reconstruction separately to identify bottlenecks.</td></tr>
+              <tr role="row"><th role="rowheader" scope="row">Dec 4–6</th><td role="cell" class="d" data-label="Daniel">Implement batched optical filtering and inverse FFT execution for the full-resolution simulator, and compare it against the sequential full-resolution implementation.</td><td role="cell" class="y" data-label="Yash">Experiment with different memory layouts for storing intermediate optical fields, grouping values either by optical mode or by pixel. Compare their effects on memory access efficiency and intensity accumulation performance.</td></tr>
+              <tr role="row"><th role="rowheader" scope="row">Dec 7–10</th><td role="cell" class="d" data-label="Daniel">Compare sequential and batched reduced-resolution implementations with 1, 4, 8, 16, and 24 optical modes. Measure total runtime, optical-processing runtime, and numerical accuracy against the full-resolution baseline and OpenILT.</td><td role="cell" class="y" data-label="Yash">Compare the final full-resolution and reduced-resolution implementations at image sizes 256, 512, 1024, 2048, 4096, and 8192. Measure overall speedup and determine how it changes with image size.</td></tr>
+              <tr role="row"><th role="rowheader" scope="row">Dec 7–10</th><td role="cell" colspan="2" class="both" data-label="Daniel + Yash">Yash and Daniel: analyze the measurements, prepare graphs, write the final report, and prepare the poster.</td></tr>
+              <tr role="row"><th role="rowheader" scope="row">Dec 11</th><td role="cell" colspan="2" class="both" data-label="Daniel + Yash">Poster session.</td></tr>
+              <tr role="row" class="stretch"><th role="rowheader" scope="row">Stretch</th><td role="cell" colspan="2" class="both" data-label="Daniel + Yash">Yash and Daniel: if the main experiments are complete, extend the implementation to process multiple masks concurrently and measure throughput relative to separate simulations.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </div>
+</main>
+
+<footer class="wrap foot">
+  <p class="ps"><span class="k">ps:</span> if you're curious we have another idea - <a href="https://docs.google.com/document/d/1hI0W1urpqhrOlqaJPBzhmfJl1Fp6bdgLynLQTjpfNF8/edit">a work-stealing runtime with heartbeat scheduling</a></p>
+</footer>
+
+<script>
+/*
+ * Illustrative lithography visuals, computed live in the browser.
+ * Partially coherent imaging: an annular source is sampled (Abbe), the stack of
+ * shifted pupils is decomposed into SOCS kernels H_k with weights w_k (eigen-
+ * decomposition of the small source-point Gram matrix), and the aerial image is
+ * I = sum_k w_k |IFFT(FFT(mask) * H_k)|^2 on a 256x256 grid. Thresholding I gives
+ * the resist contour (marching squares). The exposure-tool panel reuses the same
+ * layout and images in a WebGL (three.js) view. Purely decorative; not project output.
+ */
+(function(){
+'use strict';
+var N=256, LOGN=8, KMAX=7;
+var R=21;                                   // pupil radius in frequency samples
+var RINGS=[[0.55,8,0.5],[0.82,12,0]];       // annular source: sigma, points, phase
+var SIGMAX=0.82, AERIAL_MAX=1.08;
+var HOLD=[2300,2600,3300,3000], WIPE=1350;
+
+var cv=document.getElementById('litho');
+var stageEl=document.getElementById('stage');
+if(!cv||!cv.getContext||!window.Float64Array) return;
+var ctx=cv.getContext('2d');
+var reduceMQ=window.matchMedia?window.matchMedia('(prefers-reduced-motion: reduce)'):{matches:false};
+var reduced=!!reduceMQ.matches;
+
+/* ---------- FFT (radix-2, in place) ---------- */
+var COS=new Float64Array(N/2), SIN=new Float64Array(N/2), REV=new Uint16Array(N);
+for(var i=0;i<N/2;i++){COS[i]=Math.cos(2*Math.PI*i/N);SIN[i]=Math.sin(2*Math.PI*i/N);}
+for(i=0;i<N;i++){var r=0;for(var b=0;b<LOGN;b++)r|=((i>>b)&1)<<(LOGN-1-b);REV[i]=r;}
+function fft1(re,im,off,sign){
+  var i,j,t;
+  for(i=0;i<N;i++){j=REV[i];if(j>i){var a=off+i,c=off+j;t=re[a];re[a]=re[c];re[c]=t;t=im[a];im[a]=im[c];im[c]=t;}}
+  for(var size=2;size<=N;size<<=1){
+    var half=size>>1,step=N/size;
+    for(i=0;i<N;i+=size){
+      for(j=0;j<half;j++){
+        var k=j*step,wr=COS[k],wi=sign*SIN[k],p=off+i+j,q=p+half;
+        var xr=re[q],xi=im[q],tr=wr*xr-wi*xi,ti=wr*xi+wi*xr;
+        re[q]=re[p]-tr;im[q]=im[p]-ti;re[p]+=tr;im[p]+=ti;
+      }
+    }
+  }
+}
+var colR=new Float64Array(N), colI=new Float64Array(N);
+function fft2(re,im,sign,rows){
+  var y,x;
+  if(rows){for(y=0;y<rows.length;y++)fft1(re,im,rows[y]*N,sign);}
+  else{for(y=0;y<N;y++)fft1(re,im,y*N,sign);}
+  for(x=0;x<N;x++){
+    for(y=0;y<N;y++){colR[y]=re[y*N+x];colI[y]=im[y*N+x];}
+    fft1(colR,colI,0,sign);
+    for(y=0;y<N;y++){re[y*N+x]=colR[y];im[y*N+x]=colI[y];}
+  }
+}
+var er=new Float64Array(N*N), ei=new Float64Array(N*N);
+
+/* ---------- pupil support and source ---------- */
+var RS=Math.ceil(R*(1+SIGMAX)+1), supU=[], supV=[], supIdx=[], rowsNZ=[], j0=0;
+for(var v=-RS;v<=RS;v++){
+  rowsNZ.push((v+N)%N);
+  for(var u=-RS;u<=RS;u++){
+    if(u*u+v*v<=RS*RS){
+      if(u===0&&v===0)j0=supU.length;
+      supU.push(u);supV.push(v);supIdx.push(((v+N)%N)*N+((u+N)%N));
+    }
+  }
+}
+var L=supU.length, srcX=[], srcY=[];
+RINGS.forEach(function(rg){for(var i=0;i<rg[1];i++){var a=2*Math.PI*(i+rg[2])/rg[1];srcX.push(rg[0]*R*Math.cos(a));srcY.push(rg[0]*R*Math.sin(a));}});
+var S=srcX.length;
+
+/* ---------- SOCS kernels ---------- */
+var K=6, lam=[], phiR=[], phiI=[], Inorm=1, kver=0;
+
+function jacobi(A,n){
+  var V=new Float64Array(n*n),p,q,k;
+  for(p=0;p<n;p++)V[p*n+p]=1;
+  for(var sweep=0;sweep<60;sweep++){
+    var off=0,dg=0;
+    for(p=0;p<n;p++){dg+=A[p*n+p]*A[p*n+p];for(q=p+1;q<n;q++)off+=A[p*n+q]*A[p*n+q];}
+    if(off<=1e-26*dg)break;
+    for(p=0;p<n-1;p++)for(q=p+1;q<n;q++){
+      var apq=A[p*n+q];
+      if(apq===0)continue;
+      var th=(A[q*n+q]-A[p*n+p])/(2*apq);
+      var t=(th>=0?1:-1)/(Math.abs(th)+Math.sqrt(th*th+1));
+      var c=1/Math.sqrt(t*t+1),s=t*c,x,y;
+      for(k=0;k<n;k++){x=A[k*n+p];y=A[k*n+q];A[k*n+p]=c*x-s*y;A[k*n+q]=s*x+c*y;}
+      for(k=0;k<n;k++){x=A[p*n+k];y=A[q*n+k];A[p*n+k]=c*x-s*y;A[q*n+k]=s*x+c*y;}
+      for(k=0;k<n;k++){x=V[k*n+p];y=V[k*n+q];V[k*n+p]=c*x-s*y;V[k*n+q]=s*x+c*y;}
+    }
+  }
+  var w=new Float64Array(n);for(p=0;p<n;p++)w[p]=A[p*n+p];
+  return {w:w,V:V};
+}
+
+function buildKernels(D){
+  var s,t,j,inv=1/Math.sqrt(S),Ar=[],Ai=[];
+  for(s=0;s<S;s++){
+    var ar=new Float64Array(L),ai=new Float64Array(L);
+    for(j=0;j<L;j++){
+      var gx=supU[j]+srcX[s],gy=supV[j]+srcY[s],r2=gx*gx+gy*gy,rr=Math.sqrt(r2);
+      var amp=R+0.5-rr; if(amp<=0)continue; if(amp>1)amp=1; amp*=inv;
+      var ph=2*Math.PI*D*r2/(R*R);
+      ar[j]=amp*Math.cos(ph);ai[j]=amp*Math.sin(ph);
+    }
+    Ar.push(ar);Ai.push(ai);
+  }
+  // Hermitian Gram matrix G = A^H A embedded as a real symmetric 2S x 2S matrix
+  var n2=2*S,M=new Float64Array(n2*n2);
+  function put(i,k,gr,gi){M[i*n2+k]=gr;M[(S+i)*n2+S+k]=gr;M[i*n2+S+k]=-gi;M[(S+i)*n2+k]=gi;}
+  for(s=0;s<S;s++)for(t=s;t<S;t++){
+    var gr=0,gi=0,as=Ar[s],bs=Ai[s],at=Ar[t],bt=Ai[t];
+    for(j=0;j<L;j++){gr+=as[j]*at[j]+bs[j]*bt[j];gi+=as[j]*bt[j]-bs[j]*at[j];}
+    put(s,t,gr,gi); if(t!==s)put(t,s,gr,-gi);
+  }
+  var E=jacobi(M,n2),order=[];
+  for(j=0;j<n2;j++)order.push(j);
+  order.sort(function(a,b){return E.w[b]-E.w[a];});
+  var vecs=[],vals=[];
+  for(var oi=0;oi<order.length&&vecs.length<KMAX+1;oi++){
+    var idx=order[oi],vr=new Float64Array(S),vi=new Float64Array(S);
+    for(s=0;s<S;s++){vr[s]=E.V[s*n2+idx];vi[s]=E.V[(S+s)*n2+idx];}
+    for(var m=0;m<vecs.length;m++){
+      var ur=vecs[m][0],ui=vecs[m][1],pr=0,pi=0;
+      for(s=0;s<S;s++){pr+=ur[s]*vr[s]+ui[s]*vi[s];pi+=ur[s]*vi[s]-ui[s]*vr[s];}
+      for(s=0;s<S;s++){vr[s]-=pr*ur[s]-pi*ui[s];vi[s]-=pr*ui[s]+pi*ur[s];}
+    }
+    var nn=0;for(s=0;s<S;s++)nn+=vr[s]*vr[s]+vi[s]*vi[s];
+    if(nn<0.3)continue;
+    nn=1/Math.sqrt(nn);for(s=0;s<S;s++){vr[s]*=nn;vi[s]*=nn;}
+    vecs.push([vr,vi]);vals.push(Math.max(E.w[idx],1e-12));
+  }
+  var tol=1e-6*vals[0];
+  K=Math.min(6,vals.length);
+  if(vals.length>K&&Math.abs(vals[K-1]-vals[K])<tol)K=Math.min(K+1,KMAX);
+  lam=vals.slice(0,K);phiR=[];phiI=[];
+  for(var k=0;k<K;k++){
+    var fr=new Float64Array(L),fi=new Float64Array(L),sc=1/Math.sqrt(lam[k]);
+    for(s=0;s<S;s++){
+      var cr=vecs[k][0][s]*sc,ci=vecs[k][1][s]*sc;
+      if(cr===0&&ci===0)continue;
+      var xr=Ar[s],xi=Ai[s];
+      for(j=0;j<L;j++){fr[j]+=xr[j]*cr-xi[j]*ci;fi[j]+=xr[j]*ci+xi[j]*cr;}
+    }
+    phiR.push(fr);phiI.push(fi);
+  }
+  Inorm=0;for(k=0;k<K;k++)Inorm+=lam[k]*(phiR[k][j0]*phiR[k][j0]+phiI[k][j0]*phiI[k][j0]);
+  kver++;
+}
+
+/* ---------- procedural Manhattan layout ---------- */
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;var t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+function genLayout(seed){
+  var rnd=mulberry32(seed*2654435761>>>0);
+  function ri(a,b){return a+Math.floor(rnd()*(b-a+1));}
+  function pick(arr){return arr[Math.floor(rnd()*arr.length)];}
+  var MARGIN=18,MINB=52,GAP=6,blocks=[],rects=[];
+  (function split(x,y,w,h,d){
+    var canV=w>=2*MINB,canH=h>=2*MINB;
+    if((!canV&&!canH)||d>=3||(d>=1&&rnd()<0.3)){blocks.push([x,y,w,h]);return;}
+    var vcut=(canV&&canH)?rnd()<w/(w+h):canV,c;
+    if(vcut){c=ri(MINB,w-MINB);split(x,y,c,h,d+1);split(x+c,y,w-c,h,d+1);}
+    else{c=ri(MINB,h-MINB);split(x,y,w,c,d+1);split(x,y+c,w,h-c,d+1);}
+  })(MARGIN,MARGIN,N-2*MARGIN,N-2*MARGIN,0);
+
+  var motifs={
+    lines:function(W,H,put){
+      var w=pick([9,10,12]),s=pick([9,10,12,14]),p=w+s,n=Math.max(1,Math.floor((H+s)/p)),off=Math.floor((H-(n*p-s))/2),st=rnd()<0.65;
+      for(var i=0;i<n;i++){var x0=st?ri(0,W*0.3|0):0,x1=st?W-ri(0,W*0.3|0):W;put(x0,off+i*p,x1-x0,w);}
+    },
+    contacts:function(W,H,put){
+      var c=pick([11,12,14]),p=c+pick([9,11,13]),nx=Math.max(1,Math.floor((W-c)/p)+1),ny=Math.max(1,Math.floor((H-c)/p)+1);
+      var ox=Math.floor((W-((nx-1)*p+c))/2),oy=Math.floor((H-((ny-1)*p+c))/2);
+      for(var a=0;a<nx;a++)for(var b=0;b<ny;b++)if(rnd()>0.22)put(ox+a*p,oy+b*p,c,c);
+    },
+    elbows:function(W,H,put){
+      var w=pick([9,10]),s=pick([9,10,12]),p=w+s,n=Math.max(1,Math.min(ri(2,4),Math.floor(Math.min(W,H)/(p*1.4))));
+      for(var i=0;i<n;i++){var o=i*p,eh=W-ri(0,14),ev=H-ri(0,14);put(o,o,eh-o,w);put(o,o,w,ev-o);}
+    },
+    comb:function(W,H,put){
+      var w=pick([9,10]),s=pick([9,10,12]);
+      if(H<3*w+2*s+8){motifs.lines(W,H,put);return;}
+      put(0,0,W,w);put(0,H-w,W,w);
+      for(var x=ri(0,6),i=0;x+w<=W;x+=w+s,i++){if(i%2===0)put(x,w,w,H-2*w-s);else put(x,w+s,w,H-2*w-s);}
+    },
+    serpentine:function(W,H,put){
+      var w=pick([9,10]),s=pick([10,12]),p=w+s,n=Math.max(2,Math.floor((H+s)/p));
+      for(var i=0;i<n;i++){
+        var y=i*p; if(y+w>H)break; put(0,y,W,w);
+        if(i+1<n&&(i+1)*p+w<=H)put(i%2===0?W-w:0,y,w,p+w);
+      }
+    },
+    bus:function(W,H,put){
+      var w=pick([9,10]),pad=pick([16,18]),y=ri(4,Math.max(4,(H*0.3)|0));
+      put(0,y,W,w);
+      for(var x=ri(4,14);x+pad<=W;x+=pad+ri(12,22)){var len=ri((H-y)*0.45|0,H-y-pad);put(x+((pad-w)>>1),y,w,Math.max(w,len));put(x,y+Math.max(w,len),pad,pad);}
+    },
+    jogs:function(W,H,put){
+      var w=pick([9,10]),s=pick([10,12]),j=ri(4,7),p=w+s+j,n=Math.max(1,Math.floor((H-j+s)/p));
+      for(var i=0;i<n;i++){var y=i*p,xm=ri(W*0.3|0,W*0.6|0);put(0,y,xm+w,w);put(xm,y+j,W-xm,w);}
+    }
+  };
+  var big=['lines','lines','comb','serpentine','elbows','jogs','bus','contacts'];
+  var small=['contacts','lines','lines','elbows','jogs'];
+  blocks.forEach(function(bk){
+    var bx=bk[0]+GAP,by=bk[1]+GAP,bw=bk[2]-2*GAP,bh=bk[3]-2*GAP;
+    var tr=rnd()<0.5,fx=rnd()<0.5,fy=rnd()<0.5,W=tr?bh:bw,H=tr?bw:bh,local=[];
+    var name=(W>=72&&H>=72)?pick(big):pick(small);
+    motifs[name](W,H,function(x,y,w,h){
+      x=Math.round(x);y=Math.round(y);w=Math.round(w);h=Math.round(h);
+      if(x<0){w+=x;x=0;} if(y<0){h+=y;y=0;}
+      if(x+w>W)w=W-x; if(y+h>H)h=H-y;
+      if(w>0&&h>0)local.push([x,y,w,h]);
+    });
+    local.forEach(function(q){
+      var x=q[0],y=q[1],w=q[2],h=q[3];
+      if(fx)x=W-x-w; if(fy)y=H-y-h;
+      if(tr){var t=x;x=y;y=t;t=w;w=h;h=t;}
+      rects.push([bx+x,by+y,w,h]);
+    });
+  });
+  return rects;
+}
+
+/* ---------- scenes ---------- */
+function mkCanvas(w,h){var c=document.createElement('canvas');c.width=w;c.height=h;return c;}
+function maskEdges(m){
+  var out=[],x,y,run,e;
+  for(y=0;y<=N;y++){run=-1;
+    for(x=0;x<=N;x++){
+      e=x<N&&((y>0?m[(y-1)*N+x]:0)!==(y<N?m[y*N+x]:0));
+      if(e&&run<0)run=x;else if(!e&&run>=0){out.push(run,y,x,y);run=-1;}
+    }
+  }
+  for(x=0;x<=N;x++){run=-1;
+    for(y=0;y<=N;y++){
+      e=y<N&&((x>0?m[y*N+x-1]:0)!==(x<N?m[y*N+x]:0));
+      if(e&&run<0)run=y;else if(!e&&run>=0){out.push(x,run,x,y);run=-1;}
+    }
+  }
+  return out;
+}
+function makeScene(seed){
+  var rects=genLayout(seed),m=new Uint8Array(N*N);
+  rects.forEach(function(q){for(var y=q[1];y<q[1]+q[3];y++)m.fill(1,y*N+q[0],y*N+q[0]+q[2]);});
+  var Mr=new Float64Array(N*N),Mi=new Float64Array(N*N);
+  for(var i=0;i<N*N;i++)Mr[i]=m[i];
+  fft2(Mr,Mi,-1,null);
+  return {seed:seed,rects:rects,edges:maskEdges(m),Mr:Mr,Mi:Mi,I:new Float32Array(N*N),
+    aerialCv:mkCanvas(N,N),resistCv:mkCanvas(N,N),printCv:mkCanvas(N,N),contour:[],kv:-1,thr:-1,paths:null};
+}
+
+var LUT=new Uint8Array(256*3);
+(function(){
+  var st=[[0,[5,7,13]],[.16,[16,20,58]],[.36,[48,44,152]],[.56,[118,82,230]],[.74,[206,104,178]],[.88,[255,172,80]],[1,[255,243,214]]];
+  for(var i=0;i<256;i++){
+    var t=i/255,k=0;while(k<st.length-2&&t>st[k+1][0])k++;
+    var a=st[k],b=st[k+1],f=(t-a[0])/(b[0]-a[0]);
+    for(var c=0;c<3;c++)LUT[i*3+c]=Math.round(a[1][c]+(b[1][c]-a[1][c])*f);
+  }
+})();
+function paintLUT(img,p,t){var li=(t<0?0:t>1?1:t)*255+.5|0,d=img.data;d[p*4]=LUT[li*3];d[p*4+1]=LUT[li*3+1];d[p*4+2]=LUT[li*3+2];d[p*4+3]=255;}
+
+var D=0.10, thr=0.30;
+function computeAerial(sc){
+  var I=sc.I,inv2=1/(N*N)/(N*N),p,j;
+  I.fill(0);
+  for(var k=0;k<K;k++){
+    er.fill(0);ei.fill(0);
+    var pr=phiR[k],pi=phiI[k],Mr=sc.Mr,Mi=sc.Mi;
+    for(j=0;j<L;j++){var q=supIdx[j],a=Mr[q],b=Mi[q];er[q]=a*pr[j]-b*pi[j];ei[q]=a*pi[j]+b*pr[j];}
+    fft2(er,ei,1,rowsNZ);
+    var wk=lam[k]*inv2/Inorm;
+    for(p=0;p<N*N;p++)I[p]+=wk*(er[p]*er[p]+ei[p]*ei[p]);
+  }
+  var g=sc.aerialCv.getContext('2d'),img=g.createImageData(N,N);
+  for(p=0;p<N*N;p++)paintLUT(img,p,I[p]/AERIAL_MAX);
+  g.putImageData(img,0,0);
+  sc.kv=kver;sc.thr=-1;
+}
+function computeResist(sc){
+  var I=sc.I,t=thr,g=sc.resistCv.getContext('2d'),img=g.createImageData(N,N),d=img.data,p;
+  var g2=sc.printCv.getContext('2d'),img2=g2.createImageData(N,N),d2=img2.data;
+  for(p=0;p<N*N;p++){
+    var z=(I[p]-t)/0.03+0.5;z=z<0?0:z>1?1:z;z=z*z*(3-2*z);
+    d[p*4]=255;d[p*4+1]=181;d[p*4+2]=71;d[p*4+3]=z*62|0;
+    d2[p*4]=255;d2[p*4+1]=192;d2[p*4+2]=96;d2[p*4+3]=z*235|0;
+  }
+  g.putImageData(img,0,0);g2.putImageData(img2,0,0);
+  // marching squares on pixel centres
+  var segs=[],x,y;
+  function S2(ax,ay,bx,by){segs.push(ax+.5,ay+.5,bx+.5,by+.5);}
+  for(y=0;y<N-1;y++)for(x=0;x<N-1;x++){
+    var a=I[y*N+x]-t,b=I[y*N+x+1]-t,c=I[(y+1)*N+x+1]-t,e=I[(y+1)*N+x]-t;
+    var code=(a>0?8:0)|(b>0?4:0)|(c>0?2:0)|(e>0?1:0);
+    if(code===0||code===15)continue;
+    var tX=x+a/(a-b),rY=y+b/(b-c),bX=x+e/(e-c),lY=y+a/(a-e);
+    switch(code){
+      case 1:case 14:S2(x,lY,bX,y+1);break;
+      case 2:case 13:S2(bX,y+1,x+1,rY);break;
+      case 3:case 12:S2(x,lY,x+1,rY);break;
+      case 4:case 11:S2(tX,y,x+1,rY);break;
+      case 6:case 9:S2(tX,y,bX,y+1);break;
+      case 7:case 8:S2(x,lY,tX,y);break;
+      case 5:if(a+b+c+e>0){S2(x,lY,tX,y);S2(bX,y+1,x+1,rY);}else{S2(tX,y,x+1,rY);S2(x,lY,bX,y+1);}break;
+      case 10:if(a+b+c+e>0){S2(tX,y,x+1,rY);S2(x,lY,bX,y+1);}else{S2(x,lY,tX,y);S2(bX,y+1,x+1,rY);}break;
+    }
+  }
+  sc.contour=segs;sc.thr=t;if(sc.paths)sc.paths.cp=null;
+}
+function ensure(sc){
+  var changed=false;
+  if(sc.kv!==kver){computeAerial(sc);changed=true;}
+  if(sc.thr!==thr){computeResist(sc);changed=true;}
+  return changed;
+}
+
+/* ---------- exposure tool: WebGL view of the optical column (three.js r128, loaded on demand) ---------- */
+var THREE_SRC='https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js';
+var toolFig=document.querySelector('figure.tool'),tStage=document.getElementById('tool-stage'),tcv=document.getElementById('tool-cv');
+var doseBar=document.getElementById('dose-bar'),tPhaseEl=document.getElementById('tool-phase');
+var tPlay=document.getElementById('tool-play'),tLive=document.getElementById('tool-live');
+var Y_SRC=3.05,Y_CON=2.2,Y_RET=1.35,Y_PRJ=-0.12,Y_WAF=-1.38;
+var HR=0.75,PLATE=0.9,R_CON=1.0,R_PRJ=0.95,RW=1.4,HD=0.27,DP=0.6,MAG=HD/HR;
+var T_EXP=1.7,T_STEP=0.6,T_UNLOAD=1.2,PH_MIN=0.62,PH_MAX=1.36;
+var DIES=[];
+for(var dj=-1;dj<=1;dj++){var drow=[];for(var di=-1;di<=1;di++)drow.push([di*DP,dj*DP]);if(dj===0)drow.reverse();DIES=DIES.concat(drow);}
+var TS={ok:false,loading:false,sc:null,phase:'expose',t:0,dose:0,die:0,printed:0,fade:1,shutter:1,time:0,
+  auto:true,visible:false,running:false,dirty:true,texDirty:false,last:0,phTxt:'',
+  th:0.7,ph:1.12,gth:0.7,gph:1.12,vth:0,vph:0,rad:10,drag:null,idle:99,autoW:0,W:1,H:1,narrow:false};
+var G={},LABELS=['UV source','condenser','reticle','projection lens','wafer'],labs=[];
+
+var BEAM_VS=[
+'varying vec3 vWorld;varying vec3 vNormalW;',
+'void main(){vec4 wp=modelMatrix*vec4(position,1.0);vWorld=wp.xyz;vNormalW=normalize(mat3(modelMatrix)*normal);',
+'gl_Position=projectionMatrix*viewMatrix*wp;}'].join('\n');
+var BEAM_FS=[
+'uniform vec3 uColor;uniform float uTime;uniform float uShutter;uniform float uIntensity;uniform float uYTop;uniform float uYBot;',
+'uniform float uBands;uniform float uSpeed;uniform float uFalloff;uniform float uSideOnly;uniform float uBotFade;',
+'varying vec3 vWorld;varying vec3 vNormalW;',
+'void main(){',
+' vec3 N=normalize(vNormalW);',
+' if(uSideOnly>0.5&&abs(N.y)>0.7)discard;',
+' float t=clamp((uYTop-vWorld.y)/(uYTop-uYBot),0.0,1.0);',
+' vec3 V=normalize(cameraPosition-vWorld);',
+' float soft=mix(0.16,1.0,pow(abs(dot(N,V)),1.4));',          // faces seen edge-on fade out: soft, volumetric edges
+' float band=0.6+0.4*sin((t*uBands-uTime*uSpeed)*6.2831853);', // bands travelling down the beam
+' float ends=smoothstep(0.0,0.05,t)*(1.0-uBotFade*smoothstep(0.9,1.0,t));',
+' float axial=1.0-0.7*pow(abs(V.y),3.0);',                     // looking down the column: don't saturate
+' float a=uIntensity*uShutter*soft*band*mix(1.0,uFalloff,t)*ends*axial;',
+' gl_FragColor=vec4(uColor,a);',
+'}'].join('\n');
+var GLASS_FS=[
+'uniform vec3 uColor;uniform float uOpacity;uniform float uSpec;',
+'varying vec3 vWorld;varying vec3 vNormalW;',
+'void main(){',
+' vec3 V=normalize(cameraPosition-vWorld);vec3 N=normalize(vNormalW);',
+' float f=pow(1.0-abs(dot(N,V)),2.2);',
+' vec3 L=normalize(vec3(-0.45,1.0,0.55));vec3 H=normalize(L+V);',
+' float sp=pow(abs(dot(N,H)),48.0);',
+' float a=uOpacity*(0.05+0.7*f)+uSpec*sp;',
+' gl_FragColor=vec4(uColor+vec3(sp*uSpec),a);',
+'}'].join('\n');
+
+function beamMat(color,intensity,yTop,yBot,bands,speed,falloff,sideOnly,botFade){
+  var T=THREE;
+  return new T.ShaderMaterial({vertexShader:BEAM_VS,fragmentShader:BEAM_FS,transparent:true,depthWrite:false,
+    blending:T.AdditiveBlending,side:T.DoubleSide,uniforms:{uColor:{value:new T.Color(color)},uTime:G.uTime,uShutter:G.uShutter,
+    uIntensity:{value:intensity},uYTop:{value:yTop},uYBot:{value:yBot},uBands:{value:bands},uSpeed:{value:speed},
+    uFalloff:{value:falloff},uSideOnly:{value:sideOnly},uBotFade:{value:botFade}}});
+}
+function glassMat(color,opacity,spec){
+  var T=THREE;if(spec===undefined)spec=0.5;
+  return new T.ShaderMaterial({vertexShader:BEAM_VS,fragmentShader:GLASS_FS,transparent:true,depthWrite:false,
+    blending:T.AdditiveBlending,side:T.DoubleSide,uniforms:{uColor:{value:new T.Color(color)},uOpacity:{value:opacity},uSpec:{value:spec}}});
+}
+function radialCanvas(){
+  var c=mkCanvas(128,128),g=c.getContext('2d'),gr=g.createRadialGradient(64,64,0,64,64,64);
+  gr.addColorStop(0,'rgba(255,255,255,1)');gr.addColorStop(0.22,'rgba(255,255,255,0.5)');gr.addColorStop(1,'rgba(255,255,255,0)');
+  g.fillStyle=gr;g.fillRect(0,0,128,128);return c;
+}
+function waferCanvas(){
+  var S=1024,c=mkCanvas(S,S),g=c.getContext('2d'),k=S/(2*RW),i,j;
+  function X(x){return (x/(2*RW)+0.5)*S;}
+  g.fillStyle='#0f1320';g.fillRect(0,0,S,S);
+  g.save();g.beginPath();g.arc(S/2,S/2,S/2,0,2*Math.PI);g.clip();
+  var gr=g.createRadialGradient(S*0.32,S*0.3,0,S*0.5,S*0.5,S*0.62);
+  gr.addColorStop(0,'#3a4470');gr.addColorStop(0.45,'#1d2339');gr.addColorStop(1,'#0f1320');
+  g.fillStyle=gr;g.fillRect(0,0,S,S);
+  g.strokeStyle='rgba(165,175,245,0.3)';g.lineWidth=2;
+  for(i=-3;i<=3;i++)for(j=-3;j<=3;j++)g.strokeRect(X(i*DP-HD),X(j*DP-HD),2*HD*k,2*HD*k);
+  g.restore();
+  g.strokeStyle='rgba(195,205,250,0.55)';g.lineWidth=5;g.beginPath();g.arc(S/2,S/2,S/2-3,0,2*Math.PI);g.stroke();
+  g.fillStyle='#0a0d16';g.beginPath();g.arc(S/2,S-1,S*0.02,0,2*Math.PI);g.fill();
+  return c;
+}
+function drawRet(sc){
+  var S=512,g=G.retCv.getContext('2d'),k=S/N,gr=g.createLinearGradient(0,0,S,S);
+  gr.addColorStop(0,'#252c44');gr.addColorStop(0.5,'#10141f');gr.addColorStop(1,'#1e2438');
+  g.shadowBlur=0;g.fillStyle=gr;g.fillRect(0,0,S,S);
+  g.shadowColor='rgba(175,155,255,1)';g.shadowBlur=14;g.fillStyle='#e4deff';
+  sc.rects.forEach(function(q){g.fillRect(q[0]*k,q[1]*k,q[2]*k,q[3]*k);});
+  g.shadowBlur=0;g.strokeStyle='rgba(190,200,255,0.4)';g.lineWidth=3;g.strokeRect(1.5,1.5,S-3,S-3);
+}
+function sliceGeo(sc){ // one light prism per clear feature: straight down to the lens, then converging onto the die
+  var T=THREE,pos=[],k;
+  function quad(a,b,c,d){pos.push(a[0],a[1],a[2],b[0],b[1],b[2],c[0],c[1],c[2],a[0],a[1],a[2],c[0],c[1],c[2],d[0],d[1],d[2]);}
+  function rim(x0,z0,x1,z1,y,s){return [[x0*s,y,z0*s],[x1*s,y,z0*s],[x1*s,y,z1*s],[x0*s,y,z1*s]];}
+  sc.rects.forEach(function(q){
+    var x0=(q[0]/N-0.5)*2*HR,x1=((q[0]+q[2])/N-0.5)*2*HR,z0=(q[1]/N-0.5)*2*HR,z1=((q[1]+q[3])/N-0.5)*2*HR;
+    var A=rim(x0,z0,x1,z1,Y_RET-0.03,1),B=rim(x0,z0,x1,z1,Y_PRJ,1),C=rim(x0,z0,x1,z1,Y_WAF+0.012,MAG);
+    for(k=0;k<4;k++){var n=(k+1)%4;quad(A[k],A[n],B[n],B[k]);quad(B[k],B[n],C[n],C[k]);}
+  });
+  var g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.computeVertexNormals();return g;
+}
+function tBuild(){
+  var T=THREE,r=new T.WebGLRenderer({canvas:tcv,antialias:true,alpha:true,powerPreference:'high-performance'});
+  r.setClearColor(0x000000,0);G.renderer=r;
+  var sc3=G.scene=new T.Scene();sc3.fog=new T.Fog(0x070a11,9,22);
+  G.camera=new T.PerspectiveCamera(30,1,0.1,80);G.target=new T.Vector3(0,0.5,0);G.v=new T.Vector3();
+  G.uTime={value:0};G.uShutter={value:1};
+  var aniso=r.capabilities.getMaxAnisotropy();
+  sc3.add(new T.AmbientLight(0x8088c0,0.55));
+  var dl=new T.DirectionalLight(0xffffff,0.6);dl.position.set(-4,7,5);sc3.add(dl);
+  var pl=new T.PointLight(0x9d8cff,1.3,8);pl.position.set(0,Y_SRC-0.1,0);sc3.add(pl);
+  var glowTex=new T.CanvasTexture(radialCanvas());
+
+  // UV source: lamp, reflector, glow
+  var lamp=new T.Mesh(new T.SphereGeometry(0.1,32,16),new T.MeshBasicMaterial({color:0xf3efff}));lamp.position.y=Y_SRC;sc3.add(lamp);
+  var dome=new T.Mesh(new T.SphereGeometry(0.38,48,16,0,Math.PI*2,0,Math.PI/2.5),
+    new T.MeshStandardMaterial({color:0x3a4268,metalness:0.6,roughness:0.3,side:T.DoubleSide}));
+  dome.position.y=Y_SRC-0.02;sc3.add(dome);
+  var rim0=new T.Mesh(new T.TorusGeometry(0.36,0.014,10,72),new T.MeshBasicMaterial({color:0xb8b0ff}));
+  rim0.rotation.x=Math.PI/2;rim0.position.y=Y_SRC+0.09;sc3.add(rim0);
+  G.glow1=new T.Sprite(new T.SpriteMaterial({map:glowTex,color:0x9d8cff,transparent:true,blending:T.AdditiveBlending,depthWrite:false,fog:false}));
+  G.glow1.position.y=Y_SRC-0.08;G.glow1.scale.setScalar(1.6);sc3.add(G.glow1);
+  G.glow2=new T.Sprite(new T.SpriteMaterial({map:glowTex,color:0xffffff,transparent:true,opacity:0.9,blending:T.AdditiveBlending,depthWrite:false,fog:false}));
+  G.glow2.position.y=Y_SRC-0.04;G.glow2.scale.setScalar(0.55);sc3.add(G.glow2);
+
+  // illumination: diverging cone into the condenser, then a collimated column onto the reticle
+  var cone=new T.Mesh(new T.CylinderGeometry(0.08,R_CON*0.9,Y_SRC-0.06-Y_CON,64,1,true),
+    beamMat(0x9d8cff,0.55,Y_SRC,Y_CON,3,0.55,0.55,0,1));
+  cone.position.y=(Y_SRC-0.06+Y_CON)/2;sc3.add(cone);
+  var col=new T.Mesh(new T.BoxGeometry(2*HR,Y_CON-Y_RET-0.06,2*HR),beamMat(0x8f7dff,0.3,Y_CON,Y_RET,2.6,0.55,0.8,1,1));
+  col.position.y=(Y_CON+Y_RET)/2;sc3.add(col);
+
+  // condenser lens
+  var cg=new T.SphereGeometry(1,64,24);cg.scale(R_CON,0.085,R_CON);
+  var cond=new T.Mesh(cg,glassMat(0xb9c0ff,0.9));cond.position.y=Y_CON;sc3.add(cond);
+  var crim=new T.Mesh(new T.TorusGeometry(R_CON,0.012,8,128),new T.MeshBasicMaterial({color:0x9aa1d8}));
+  crim.rotation.x=Math.PI/2;crim.position.y=Y_CON;sc3.add(crim);
+
+  // reticle: glass plate + chrome/clear pattern (opaque, so it occludes what is behind it)
+  var plate=new T.BoxGeometry(2*PLATE,0.05,2*PLATE);
+  var pm=new T.Mesh(plate,glassMat(0xc8ceff,0.35,0.06));pm.position.y=Y_RET;sc3.add(pm);
+  var pe=new T.LineSegments(new T.EdgesGeometry(plate),new T.LineBasicMaterial({color:0xb4bbee,transparent:true,opacity:0.6}));
+  pe.position.y=Y_RET;sc3.add(pe);
+  G.retCv=mkCanvas(512,512);G.retTex=new T.CanvasTexture(G.retCv);G.retTex.anisotropy=aniso;
+  var rg=new T.PlaneGeometry(2*HR,2*HR);rg.rotateX(-Math.PI/2);
+  var ret=new T.Mesh(rg,new T.MeshStandardMaterial({map:G.retTex,emissive:0xffffff,emissiveMap:G.retTex,emissiveIntensity:0.85,
+    metalness:0.45,roughness:0.5,side:T.DoubleSide}));
+  ret.position.y=Y_RET+0.027;sc3.add(ret);
+
+  // light passing the clear features: pattern-shaped slices, converged by the projection lens
+  G.slices=new T.Mesh(new T.BufferGeometry(),beamMat(0xc9bcff,0.09,Y_RET,Y_WAF,5,0.8,1.15,0,0));sc3.add(G.slices);
+  var lc=new T.Mesh(new T.CylinderGeometry(R_PRJ*0.7,HD*1.2,Y_PRJ-Y_WAF-0.06,64,1,true),beamMat(0xa08cff,0.07,Y_PRJ,Y_WAF,3,0.8,1.4,0,0));
+  lc.position.y=(Y_PRJ+Y_WAF)/2-0.03;sc3.add(lc);
+
+  // projection lens (glass element in a barrel)
+  var pg=new T.SphereGeometry(1,64,24);pg.scale(R_PRJ,0.12,R_PRJ);
+  var plens=new T.Mesh(pg,glassMat(0xb9c0ff,0.9));plens.position.y=Y_PRJ;sc3.add(plens);
+  var barrel=new T.Mesh(new T.CylinderGeometry(R_PRJ*1.06,R_PRJ*1.06,0.3,96,1,true),glassMat(0x9aa2e0,0.28,0.2));
+  barrel.position.y=Y_PRJ;sc3.add(barrel);
+  [0.15,-0.15].forEach(function(dy){var t=new T.Mesh(new T.TorusGeometry(R_PRJ*1.06,0.012,8,128),new T.MeshBasicMaterial({color:0x8f96cc}));
+    t.rotation.x=Math.PI/2;t.position.y=Y_PRJ+dy;sc3.add(t);});
+
+  // wafer on its stage group (moves for step-and-repeat)
+  G.wafer=new T.Group();sc3.add(G.wafer);
+  var wt=new T.CanvasTexture(waferCanvas());wt.anisotropy=aniso;
+  var wg=new T.CircleGeometry(RW,128);wg.rotateX(-Math.PI/2);
+  var wtop=new T.Mesh(wg,new T.MeshStandardMaterial({map:wt,metalness:0.2,roughness:0.62}));wtop.position.y=Y_WAF;G.wafer.add(wtop);
+  var wedge=new T.Mesh(new T.CylinderGeometry(RW,RW,0.045,128,1,true),new T.MeshStandardMaterial({color:0x1a1f30,metalness:0.5,roughness:0.4}));
+  wedge.position.y=Y_WAF-0.0225;G.wafer.add(wedge);
+  G.aerialTex=new T.CanvasTexture(mkCanvas(N,N));G.printTex=new T.CanvasTexture(mkCanvas(N,N));
+  G.aerialTex.anisotropy=G.printTex.anisotropy=aniso;
+  var dg=new T.PlaneGeometry(2*HD,2*HD);dg.rotateX(-Math.PI/2);
+  G.dies=DIES.map(function(d){
+    var a=new T.Mesh(dg,new T.MeshBasicMaterial({map:G.aerialTex,transparent:true,opacity:0,blending:T.AdditiveBlending,depthWrite:false,fog:false}));
+    var p=new T.Mesh(dg,new T.MeshBasicMaterial({map:G.printTex,transparent:true,opacity:0,depthWrite:false,fog:false}));
+    a.position.set(d[0],Y_WAF+0.004,d[1]);p.position.set(d[0],Y_WAF+0.007,d[1]);a.renderOrder=2;p.renderOrder=3;
+    G.wafer.add(a);G.wafer.add(p);return {a:a,p:p};
+  });
+  G.outline=new T.LineLoop(new T.BufferGeometry().setFromPoints([new T.Vector3(-HD,0,-HD),new T.Vector3(HD,0,-HD),new T.Vector3(HD,0,HD),new T.Vector3(-HD,0,HD)]),
+    new T.LineBasicMaterial({color:0xffb547,transparent:true,opacity:0.85,fog:false}));
+  G.wafer.add(G.outline);
+  var hg=new T.PlaneGeometry(1.7,1.7);hg.rotateX(-Math.PI/2);
+  G.haze=new T.Mesh(hg,new T.MeshBasicMaterial({map:glowTex,color:0xb6a6ff,transparent:true,opacity:0,blending:T.AdditiveBlending,depthWrite:false,fog:false}));
+  G.haze.position.y=Y_WAF+0.012;sc3.add(G.haze);
+
+  // optical axis and a faint floor grid for depth
+  var ax=new T.Line(new T.BufferGeometry().setFromPoints([new T.Vector3(0,Y_SRC,0),new T.Vector3(0,Y_WAF,0)]),
+    new T.LineDashedMaterial({color:0xffb547,dashSize:0.07,gapSize:0.09,transparent:true,opacity:0.35}));
+  ax.computeLineDistances();sc3.add(ax);
+  var grid=new T.GridHelper(14,28,0x343a70,0x1e2340);grid.position.y=Y_WAF-0.5;
+  grid.material.transparent=true;grid.material.opacity=0.55;sc3.add(grid);
+
+  LABELS.forEach(function(t){
+    var d=document.createElement('div');d.className='tlab';d.setAttribute('aria-hidden','true');
+    d.innerHTML='<span class="tx"></span><span class="ln"></span><span class="dt"></span>';d.firstChild.textContent=t;
+    tStage.appendChild(d);labs.push({el:d,w:0,h:0,r:null});
+  });
+}
+function tSetScene(sc){
+  TS.sc=sc;TS.phase='expose';TS.t=0;TS.dose=0;TS.die=0;TS.printed=0;TS.fade=1;
+  if(reduced&&!TS.auto)tStatic();
+  drawRet(sc);G.retTex.needsUpdate=true;
+  G.aerialTex.image=sc.aerialCv;G.printTex.image=sc.printCv;G.aerialTex.needsUpdate=G.printTex.needsUpdate=true;
+  G.slices.geometry.dispose();G.slices.geometry=sliceGeo(sc);
+  TS.dirty=true;
+}
+function tStatic(){TS.phase='expose';TS.die=4;TS.printed=4;TS.dose=0.8;TS.fade=1;TS.shutter=1;TS.time=0.37;}
+function tUpdate(dt){
+  if(TS.phase==='expose'){
+    TS.dose=Math.min(1,TS.dose+dt/T_EXP);
+    if(TS.dose>=1){TS.printed=TS.die+1;TS.phase=TS.die+1<DIES.length?'step':'unload';TS.t=0;}
+  }else if(TS.phase==='step'){
+    TS.t+=dt/T_STEP;if(TS.t>=1){TS.die++;TS.phase='expose';TS.dose=0;TS.t=0;}
+  }else{
+    TS.t+=dt/T_UNLOAD;TS.fade=Math.max(0,1-TS.t);
+    if(TS.t>=1){TS.die=0;TS.printed=0;TS.fade=1;TS.phase='expose';TS.dose=0;TS.t=0;}
+  }
+  TS.shutter+=((TS.phase==='expose'?1:0.3)-TS.shutter)*Math.min(1,dt*6);
+  TS.time+=dt;
+}
+function tOffset(){
+  var a=DIES[TS.die],b=null,e;
+  if(TS.phase==='step')b=DIES[TS.die+1];else if(TS.phase==='unload')b=DIES[0];
+  if(!b)return [-a[0],-a[1]];
+  e=ease(TS.t);return [-(a[0]+(b[0]-a[0])*e),-(a[1]+(b[1]-a[1])*e)];
+}
+function tOrbit(dt){ // damped orbit with inertia; auto-orbit resumes a few seconds after release
+  if(!TS.drag){
+    TS.gth+=TS.vth*dt;TS.gph+=TS.vph*dt;
+    var k=Math.exp(-dt*3.2);TS.vth*=k;TS.vph*=k;
+    if(Math.abs(TS.vth)<1e-3)TS.vth=0;if(Math.abs(TS.vph)<1e-3)TS.vph=0;
+    TS.idle+=dt;
+    var want=(TS.auto&&TS.idle>3)?0.12:0;
+    TS.autoW+=(want-TS.autoW)*Math.min(1,dt*0.9);if(TS.autoW<1e-4&&want===0)TS.autoW=0;
+    TS.gth+=TS.autoW*dt;
+  }
+  if(TS.gph<PH_MIN){TS.gph=PH_MIN;TS.vph=0;}if(TS.gph>PH_MAX){TS.gph=PH_MAX;TS.vph=0;}
+  var a=dt>0?1-Math.exp(-dt*14):0;
+  TS.th+=(TS.gth-TS.th)*a;TS.ph+=(TS.gph-TS.ph)*a;
+  return Math.abs(TS.gth-TS.th)>1e-4||Math.abs(TS.gph-TS.ph)>1e-4||TS.vth!==0||TS.vph!==0||TS.autoW>0;
+}
+function tScreen(x,y,z){G.v.set(x,y,z).project(G.camera);return [(G.v.x+1)/2*TS.W,(1-G.v.y)/2*TS.H];}
+function tLabels(off){
+  var defs=[[0,Y_SRC+0.05,0,0.38],[0,Y_CON,0,R_CON],[0,Y_RET,0,-PLATE],[0,Y_PRJ,0,R_PRJ*1.06],[off[0],Y_WAF,off[1],RW]];
+  for(var i=0;i<defs.length;i++){
+    var d=defs[i],L=labs[i],lo=null,hi=null,k,p;
+    if(d[3]<0){var h=-d[3],cs=[[-h,-h],[h,-h],[h,h],[-h,h]];
+      for(k=0;k<4;k++){p=tScreen(d[0]+cs[k][0],d[1],d[2]+cs[k][1]);if(!lo||p[0]<lo[0])lo=p;if(!hi||p[0]>hi[0])hi=p;}}
+    else for(k=0;k<32;k++){var an=k/32*2*Math.PI;p=tScreen(d[0]+d[3]*Math.cos(an),d[1],d[2]+d[3]*Math.sin(an));
+      if(!lo||p[0]<lo[0])lo=p;if(!hi||p[0]>hi[0])hi=p;}
+    if(!L.w){L.w=L.el.offsetWidth;L.h=L.el.offsetHeight;}
+    var right=lo[0]-2-L.w<4&&hi[0]+2+L.w<=TS.W-4,x,y;
+    if(right){x=hi[0]+2;y=hi[1];}else{x=Math.max(4,lo[0]-2-L.w);y=lo[1];}
+    if(L.r!==right){L.el.classList.toggle('r',right);L.r=right;}
+    L.el.style.transform='translate('+x.toFixed(1)+'px,'+(y-L.h/2).toFixed(1)+'px)';
+  }
+}
+function tRender(){
+  var c=G.camera,r=TS.rad,s=Math.sin(TS.ph),i;
+  c.position.set(G.target.x+r*s*Math.sin(TS.th),G.target.y+r*Math.cos(TS.ph),G.target.z+r*s*Math.cos(TS.th));c.lookAt(G.target);
+  G.uTime.value=TS.time;G.uShutter.value=TS.shutter;
+  var pulse=0.9+0.1*Math.sin(TS.time*3.1);
+  G.glow1.material.opacity=0.8*pulse;G.glow1.scale.setScalar(1.5+0.12*pulse);
+  var off=tOffset();G.wafer.position.set(off[0],0,off[1]);
+  for(i=0;i<G.dies.length;i++){
+    var D=G.dies[i],pa=i<TS.printed?0.95*TS.fade:0,aa=0;
+    if(TS.phase==='expose'&&i===TS.die){aa=Math.min(1,TS.dose*1.2);var q=TS.dose<0.55?0:(TS.dose-0.55)/0.45;pa=q*q*(3-2*q)*0.95;}
+    D.a.material.opacity=aa;D.p.material.opacity=pa;D.a.visible=aa>0.002;D.p.visible=pa>0.002;
+  }
+  var cd=DIES[TS.die];G.outline.visible=TS.phase==='expose';G.outline.position.set(cd[0],Y_WAF+0.01,cd[1]);
+  G.haze.material.opacity=0.6*TS.shutter*(0.3+0.7*(TS.phase==='expose'?TS.dose:0));
+  G.renderer.render(G.scene,c);
+  tLabels(off);
+  if(doseBar)doseBar.style.width=(TS.phase==='expose'?TS.dose*100:0).toFixed(1)+'%';
+  if(tPhaseEl&&TS.phTxt!==TS.phase){TS.phTxt=TS.phase;tPhaseEl.textContent=TS.phase;}
+}
+function tLoop(now){
+  if(!TS.visible||document.hidden){TS.running=false;return;}
+  var dt=TS.last?Math.min(0.05,(now-TS.last)/1000):0;TS.last=now;
+  if(cur&&TS.sc!==cur.sc)tSetScene(cur.sc);
+  if(TS.texDirty){G.aerialTex.needsUpdate=G.printTex.needsUpdate=true;TS.texDirty=false;TS.dirty=true;}
+  var moving=tOrbit(dt);
+  if(TS.auto)tUpdate(dt);
+  if(TS.auto||moving||TS.drag||TS.dirty){tRender();TS.dirty=false;}
+  if(TS.auto||moving||TS.drag)requestAnimationFrame(tLoop);else TS.running=false;
+}
+function tKick(){if(TS.ok&&!TS.running&&TS.visible&&!document.hidden){TS.running=true;TS.last=0;requestAnimationFrame(tLoop);}}
+function toolTouch(){TS.texDirty=true;TS.dirty=true;tKick();}
+function tSync(){
+  if(!tPlay)return;
+  tPlay.setAttribute('aria-label',TS.auto?'Pause exposure animation':'Play exposure animation');
+  document.getElementById('tool-ico-pause').style.display=TS.auto?'':'none';
+  document.getElementById('tool-ico-play').style.display=TS.auto?'none':'';
+  tLive.setAttribute('data-on',String(TS.auto));tLive.textContent=TS.auto?'auto':'paused';
+}
+function tResize(){
+  if(!TS.ok)return;
+  var r=tStage.getBoundingClientRect();
+  TS.W=Math.max(1,r.width);TS.H=Math.max(1,r.height);TS.narrow=r.width<600;
+  G.renderer.setPixelRatio(Math.min(2,window.devicePixelRatio||1));G.renderer.setSize(TS.W,TS.H,false);
+  G.camera.aspect=TS.W/TS.H;G.camera.updateProjectionMatrix();
+  var tf=Math.tan(G.camera.fov*Math.PI/360);
+  TS.rad=Math.max(3.3/tf,2.65/(tf*G.camera.aspect));
+  G.scene.fog.near=TS.rad-1;G.scene.fog.far=TS.rad+13;
+  labs.forEach(function(L){L.w=0;});
+  TS.dirty=true;tKick();
+}
+function toolFail(){if(toolFig)toolFig.hidden=true;}
+function tLoad(){
+  TS.loading=true;
+  function done(){
+    if(!window.THREE){toolFail();return;}
+    try{tBuild();}catch(err){toolFail();return;}
+    TS.ok=true;tResize();
+    if('ResizeObserver' in window)new ResizeObserver(tResize).observe(tStage);else window.addEventListener('resize',tResize);
+    if(document.fonts&&document.fonts.ready)document.fonts.ready.then(function(){labs.forEach(function(L){L.w=0;});TS.dirty=true;tKick();});
+    tKick();
+  }
+  if(window.THREE){done();return;}
+  var s=document.createElement('script');s.src=THREE_SRC;s.async=true;s.crossOrigin='anonymous';
+  s.onload=done;s.onerror=toolFail;document.head.appendChild(s);
+}
+function toolInit(){
+  if(!toolFig||!tcv||!tStage)return;
+  TS.auto=!reduced;if(reduced)tStatic();tSync();
+  tPlay.addEventListener('click',function(){TS.auto=!TS.auto;TS.idle=TS.auto?99:0;tSync();TS.dirty=true;tKick();});
+  document.getElementById('tool-reroll').addEventListener('click',reroll);
+  tcv.addEventListener('pointerdown',function(e){
+    if(e.pointerType==='mouse'&&e.button!==0)return;
+    TS.drag={x:e.clientX,y:e.clientY,t:performance.now(),id:e.pointerId};TS.vth=TS.vph=0;TS.autoW=0;
+    try{tcv.setPointerCapture(e.pointerId);}catch(_){}
+    tcv.classList.add('drag');tKick();
+  });
+  tcv.addEventListener('pointermove',function(e){
+    var d=TS.drag;if(!d||e.pointerId!==d.id)return;
+    var now=performance.now(),dt=Math.max(8,now-d.t)/1000,sx=-(e.clientX-d.x)*0.0065,sy=-(e.clientY-d.y)*0.0055;
+    TS.gth+=sx;TS.gph=Math.max(PH_MIN,Math.min(PH_MAX,TS.gph+sy));
+    TS.vth=TS.vth*0.5+(sx/dt)*0.5;TS.vph=TS.vph*0.5+(sy/dt)*0.5;
+    d.x=e.clientX;d.y=e.clientY;d.t=now;tKick();
+  });
+  function endDrag(){
+    var d=TS.drag;if(!d)return;
+    if(performance.now()-d.t>90||reduced){TS.vth=0;TS.vph=0;}
+    TS.vth=Math.max(-4,Math.min(4,TS.vth));TS.vph=Math.max(-3,Math.min(3,TS.vph));
+    TS.drag=null;TS.idle=0;tcv.classList.remove('drag');tKick();
+  }
+  tcv.addEventListener('pointerup',endDrag);tcv.addEventListener('pointercancel',endDrag);tcv.addEventListener('lostpointercapture',endDrag);
+  if('IntersectionObserver' in window){
+    new IntersectionObserver(function(es){if(es[es.length-1].isIntersecting&&!TS.loading)tLoad();},{rootMargin:'700px 0px'}).observe(tStage);
+    new IntersectionObserver(function(es){TS.visible=es[es.length-1].isIntersecting;if(TS.visible)tKick();},{threshold:0.02}).observe(tStage);
+  }else{TS.visible=true;tLoad();}
+}
+
+/* ---------- hero rendering ---------- */
+var W=1,H=1,dpr=1,scale=1,hatch=null,gridP=null;
+function makeHatch(){
+  var p=Math.max(5,Math.round(6*dpr)),c=mkCanvas(p,p),g=c.getContext('2d');
+  g.strokeStyle='rgba(162,148,255,0.5)';g.lineWidth=Math.max(1,0.9*dpr);
+  g.beginPath();g.moveTo(0,p);g.lineTo(p,0);g.moveTo(-1,1);g.lineTo(1,-1);g.moveTo(p-1,p+1);g.lineTo(p+1,p-1);g.stroke();
+  return ctx.createPattern(c,'repeat');
+}
+function makeGrid(){
+  var minor=new Path2D(),major=new Path2D();
+  for(var i=0;i<=N;i+=16){
+    var z=Math.round(i*scale)+.5,P=(i%64===0)?major:minor;
+    P.moveTo(z,0);P.lineTo(z,H);P.moveTo(0,z);P.lineTo(W,z);
+  }
+  return {minor:minor,major:major};
+}
+function pathsFor(sc){
+  if(!sc.paths||sc.paths.s!==scale){
+    var mf=new Path2D(),ed=new Path2D(),e=sc.edges,i;
+    sc.rects.forEach(function(q){var x0=Math.round(q[0]*scale),y0=Math.round(q[1]*scale);mf.rect(x0,y0,Math.round((q[0]+q[2])*scale)-x0,Math.round((q[1]+q[3])*scale)-y0);});
+    for(i=0;i<e.length;i+=4){
+      var hz=e[i+1]===e[i+3];
+      var ax=Math.round(e[i]*scale)+(hz?0:.5),ay=Math.round(e[i+1]*scale)+(hz?.5:0),bx=Math.round(e[i+2]*scale)+(hz?0:.5),by=Math.round(e[i+3]*scale)+(hz?.5:0);
+      ed.moveTo(ax,ay);ed.lineTo(bx,by);
+    }
+    sc.paths={s:scale,mf:mf,ed:ed,cp:null};
+  }
+  if(!sc.paths.cp){
+    var cp=new Path2D(),c=sc.contour;
+    for(var j=0;j<c.length;j+=4){cp.moveTo(c[j]*scale,c[j+1]*scale);cp.lineTo(c[j+2]*scale,c[j+3]*scale);}
+    sc.paths.cp=cp;
+  }
+  return sc.paths;
+}
+function drawGrid(alpha){
+  ctx.lineWidth=1;
+  ctx.strokeStyle='rgba(143,125,255,'+(0.07*alpha)+')';ctx.stroke(gridP.minor);
+  ctx.strokeStyle='rgba(143,125,255,'+(0.15*alpha)+')';ctx.stroke(gridP.major);
+}
+function drawSimple(sc,stage){
+  var P=pathsFor(sc);
+  ctx.imageSmoothingEnabled=true;if('imageSmoothingQuality' in ctx)ctx.imageSmoothingQuality='high';
+  if(stage===0){
+    ctx.fillStyle='#070a11';ctx.fillRect(0,0,W,H);
+    drawGrid(1);
+    ctx.fillStyle='rgba(143,125,255,0.13)';ctx.fill(P.mf);
+    ctx.fillStyle=hatch;ctx.fill(P.mf);
+    ctx.strokeStyle='rgba(196,186,255,0.95)';ctx.lineWidth=1;ctx.stroke(P.ed);
+  }else if(stage===1){
+    ctx.drawImage(sc.aerialCv,0,0,W,H);
+    drawGrid(0.45);
+  }else{
+    ctx.fillStyle='#070a11';ctx.fillRect(0,0,W,H);
+    ctx.globalAlpha=0.36;ctx.drawImage(sc.aerialCv,0,0,W,H);ctx.globalAlpha=1;
+    ctx.drawImage(sc.resistCv,0,0,W,H);
+    ctx.setLineDash([3*dpr,3*dpr]);ctx.strokeStyle='rgba(222,226,255,0.4)';ctx.lineWidth=1;ctx.stroke(P.ed);ctx.setLineDash([]);
+    ctx.lineCap='round';ctx.lineJoin='round';
+    ctx.strokeStyle='rgba(255,181,71,0.22)';ctx.lineWidth=5*dpr;ctx.stroke(P.cp);
+    ctx.strokeStyle='#ffc66e';ctx.lineWidth=1.6*dpr;ctx.stroke(P.cp);
+    ctx.lineCap='butt';
+  }
+}
+function clipX(x0,x1,fn){ctx.save();ctx.beginPath();ctx.rect(x0,0,x1-x0,H);ctx.clip();fn();ctx.restore();}
+function drawView(vw){
+  if(vw.stage===3){
+    for(var i=0;i<3;i++)(function(i){clipX(Math.round(i*W/3),Math.round((i+1)*W/3),function(){drawSimple(vw.sc,i);});})(i);
+    ctx.fillStyle='rgba(230,232,255,0.28)';
+    ctx.fillRect(Math.round(W/3),0,Math.max(1,dpr),H);ctx.fillRect(Math.round(2*W/3),0,Math.max(1,dpr),H);
+  }else drawSimple(vw.sc,vw.stage);
+}
+function drawSlit(x){
+  var w=70*dpr,g=ctx.createLinearGradient(x-w,0,x,0);
+  g.addColorStop(0,'rgba(143,125,255,0)');g.addColorStop(1,'rgba(143,125,255,0.3)');
+  ctx.fillStyle=g;ctx.fillRect(x-w,0,w,H);
+  ctx.fillStyle='rgba(232,226,255,0.95)';ctx.fillRect(x-dpr,0,Math.max(1,1.5*dpr),H);
+}
+function ease(p){return p<.5?4*p*p*p:1-Math.pow(-2*p+2,3)/2;}
+
+/* ---------- state machine ---------- */
+var seed=3, cur=null, from=null, phase='hold', t0=0, auto=!reduced, running=false, visible=true, dirty=true, nextScene=null, prepTimer=0;
+function kick(){if(!running&&visible&&!document.hidden){running=true;requestAnimationFrame(loop);}}
+function loop(now){
+  if(!visible||document.hidden){running=false;return;}
+  if(phase==='wipe'){
+    var p=(now-t0)/WIPE;
+    if(p>=1){phase='hold';from=null;t0=now;drawView(cur);dirty=false;}
+    else{
+      var x=Math.round(ease(p)*W);
+      drawView(from);
+      clipX(0,x,function(){drawView(cur);});
+      drawSlit(x);
+    }
+  }else{
+    if(dirty){drawView(cur);dirty=false;}
+    if(auto&&now-t0>HOLD[cur.stage])advance(now);
+  }
+  if(phase==='wipe'||auto)requestAnimationFrame(loop);else running=false;
+}
+function goTo(sc,stage,now,instant){
+  ensure(sc);
+  var newScene=!cur||cur.sc!==sc;
+  if(reduced||instant||!cur){cur={sc:sc,stage:stage};phase='hold';from=null;dirty=true;}
+  else{from=cur;cur={sc:sc,stage:stage};phase='wipe';}
+  t0=now||performance.now();
+  if(newScene)toolTouch();
+  syncUI();kick();
+  if(auto&&stage===2&&!nextScene){clearTimeout(prepTimer);prepTimer=setTimeout(prepNext,500);}
+}
+function prepNext(){if(!nextScene){nextScene=makeScene(seed+1);ensure(nextScene);}}
+function advance(now){
+  var s=cur.stage;
+  if(s===3)goTo(cur.sc,0,now);
+  else if(s<2)goTo(cur.sc,s+1,now);
+  else{prepNext();var ns=nextScene;nextScene=null;seed++;goTo(ns,0,now);}
+}
+
+/* ---------- UI ---------- */
+var stageBtns=[].slice.call(document.querySelectorAll('[data-stage]'));
+var chips=document.getElementById('chips'),playBtn=document.getElementById('play'),liveEl=document.getElementById('live');
+var icoPause=document.getElementById('ico-pause'),icoPlay=document.getElementById('ico-play');
+var readout=document.getElementById('readout'),statusL=document.getElementById('status-l');
+var NAMES=['MASK','AERIAL','RESIST'],RO0='x ---  y ---  I -----';
+function syncUI(){
+  stageBtns.forEach(function(b){b.setAttribute('aria-pressed',String(+b.getAttribute('data-stage')===cur.stage));});
+  var cs=chips.children;
+  if(cur.stage===3){chips.setAttribute('data-mode','compare');for(var i=0;i<3;i++){cs[i].textContent=NAMES[i];cs[i].className='chip'+(i===2?' amber':'');}}
+  else{chips.setAttribute('data-mode','single');cs[0].textContent=NAMES[cur.stage];cs[0].className='chip'+(cur.stage===2?' amber':'');}
+  playBtn.setAttribute('aria-label',auto?'Pause animation':'Play animation');
+  icoPause.style.display=auto?'':'none';icoPlay.style.display=auto?'none':'';
+  liveEl.setAttribute('data-on',String(auto));liveEl.textContent=auto?'auto':'paused';
+  statusL.textContent='SOCS · K='+K+' · '+N+'×'+N+' · illustrative';
+}
+stageBtns.forEach(function(b){
+  b.addEventListener('click',function(){if(!cur)return;auto=false;goTo(cur.sc,+b.getAttribute('data-stage'));});
+});
+playBtn.addEventListener('click',function(){
+  if(!cur)return;
+  auto=!auto;
+  if(auto&&cur.stage===2&&!nextScene){clearTimeout(prepTimer);prepTimer=setTimeout(prepNext,300);}
+  t0=performance.now();syncUI();kick();
+});
+function reroll(){
+  if(!cur)return;
+  nextScene=null;seed+=1;goTo(makeScene(seed),cur.stage);
+}
+document.getElementById('reroll').addEventListener('click',reroll);
+cv.addEventListener('click',function(){if(!cur)return;auto=false;goTo(cur.sc,cur.stage>=2?0:cur.stage+1);});
+cv.addEventListener('pointermove',function(e){
+  if(!cur)return;
+  var r=cv.getBoundingClientRect(),gx=Math.floor((e.clientX-r.left)/r.width*N),gy=Math.floor((e.clientY-r.top)/r.height*N);
+  if(gx<0||gy<0||gx>=N||gy>=N){readout.textContent=RO0;return;}
+  var pad=function(n){return ('00'+n).slice(-3);};
+  readout.textContent='x '+pad(gx)+'  y '+pad(gy)+'  I '+cur.sc.I[gy*N+gx].toFixed(3);
+});
+cv.addEventListener('pointerleave',function(){readout.textContent=RO0;});
+
+function setFill(inp){var a=+inp.min,b=+inp.max;inp.style.setProperty('--p',((+inp.value-a)/(b-a)*100).toFixed(1)+'%');}
+var dIn=document.getElementById('defocus'),tIn=document.getElementById('thr');
+var dOut=document.getElementById('defocus-out'),tOut=document.getElementById('thr-out');
+var pend=0,pendK=false;
+function queue(k){
+  pendK=pendK||k;
+  if(pend)return;
+  pend=requestAnimationFrame(function(){
+    pend=0;
+    if(!cur)return;
+    if(pendK){buildKernels(D);pendK=false;}
+    ensure(cur.sc);if(from)ensure(from.sc);
+    syncUI();dirty=true;kick();toolTouch();
+  });
+}
+dIn.addEventListener('input',function(){D=+dIn.value;dOut.textContent=D.toFixed(2)+' λ';setFill(dIn);queue(true);});
+tIn.addEventListener('input',function(){thr=+tIn.value;tOut.textContent=thr.toFixed(2);setFill(tIn);queue(false);});
+[dIn,tIn].forEach(setFill);
+
+function resize(){
+  var r=stageEl.getBoundingClientRect();
+  dpr=Math.min(2,window.devicePixelRatio||1);
+  W=H=Math.max(1,Math.round(r.width*dpr));
+  if(cv.width!==W){cv.width=W;cv.height=H;}
+  scale=W/N;hatch=makeHatch();gridP=makeGrid();dirty=true;
+  if(cur){if(phase!=='wipe')drawView(cur);kick();}
+}
+function onMotionChange(){
+  reduced=!!reduceMQ.matches;
+  if(reduced){auto=false;if(phase==='wipe'){phase='hold';from=null;dirty=true;}TS.auto=false;}
+  if(cur){syncUI();kick();}
+  tSync();toolTouch();
+}
+if(reduceMQ.addEventListener)reduceMQ.addEventListener('change',onMotionChange);
+else if(reduceMQ.addListener)reduceMQ.addListener(onMotionChange);
+
+function init(){
+  D=+dIn.value;thr=+tIn.value;
+  buildKernels(D);
+  resize();
+  goTo(makeScene(seed),reduced?3:0,performance.now(),true);
+  if('ResizeObserver' in window)new ResizeObserver(resize).observe(stageEl);
+  else window.addEventListener('resize',resize);
+  if('IntersectionObserver' in window){
+    new IntersectionObserver(function(es){
+      visible=es[es.length-1].isIntersecting;
+      if(visible){t0=performance.now();kick();}
+    },{threshold:0.02}).observe(stageEl);
+  }
+  document.addEventListener('visibilitychange',function(){if(!document.hidden){t0=performance.now();kick();tKick();}});
+  toolInit();
+}
+requestAnimationFrame(function(){setTimeout(init,0);});
+})();
+</script>
 </body>
 </html>
