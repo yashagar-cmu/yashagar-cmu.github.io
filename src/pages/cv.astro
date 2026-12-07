@@ -1,5 +1,6 @@
 ---
 import DownloadIcon from "@/assets/icons/download.svg"
+import GitHubIcon from "@/assets/icons/github.svg"
 import MetaPage from "@/components/MetaPage.astro"
 import Layout from "@/layouts/Layout.astro"
 import resume from "@/data/resume.json"
@@ -12,6 +13,12 @@ import resume from "@/data/resume.json"
 const pages = resume.pages ?? 1
 const cacheKey = resume.sha256?.slice(0, 12)
 const pdfUrl = cacheKey ? `/static/resume.pdf?v=${cacheKey}` : "/static/resume.pdf"
+
+// The same workflow's Actions page: "Run workflow" there re-exports the Doc now
+// instead of waiting for the daily 07:00 UTC run. Shown to every visitor (the
+// owner's choice); only someone with write access to the repo can run it.
+const refreshUrl =
+  "https://github.com/yashagar-cmu/yashagar-cmu.github.io/actions/workflows/update-resume.yml"
 ---
 
 <Layout>
@@ -25,6 +32,15 @@ const pdfUrl = cacheKey ? `/static/resume.pdf?v=${cacheKey}` : "/static/resume.p
     >
       <DownloadIcon aria-hidden="true" />
       Download PDF
+    </a>
+    <a
+      href={refreshUrl}
+      target="_blank"
+      rel="noopener"
+      data-umami-event="CV refresh from Google Doc"
+    >
+      <GitHubIcon aria-hidden="true" />
+      Refresh from Google Doc
     </a>
   </cv-actions>
 
@@ -75,6 +91,8 @@ const pdfUrl = cacheKey ? `/static/resume.pdf?v=${cacheKey}` : "/static/resume.p
 <style>
   cv-actions {
     display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-xs) var(--space-m);
     margin-block-end: var(--space-m);
 
     a {
