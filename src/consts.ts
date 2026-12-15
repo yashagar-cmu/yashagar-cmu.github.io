@@ -40,5 +40,5 @@ export const SOCIALS: { href: string; label: string; icon: SvgComponent }[] = [
     label: "LinkedIn",
     icon: LinkedIn,
   },
-  { href: "mailto:yashagar@cs.cmu.edu", label: "Email", icon: Email },
+  { href: "mailto:yash.agarwal.hello@gmail.com", label: "Email", icon: Email },
 ]
