@@ -1,7 +1,7 @@
 {
   "_comment": "Written by bin/update_resume_pdf.py - do not edit by hand. last_updated is when the PDF content last changed, not when the job last ran; an unchanged document is not recommitted.",
-  "last_updated": "2026-12-06T15:59:36Z",
+  "last_updated": "2026-12-16T02:41:12Z",
   "pages": 1,
-  "bytes": 116828,
-  "sha256": "3f6c70c3a19de46d68f3046d9ef8976e96f8c96e823feddcf7edcd8fdacf283d"
+  "bytes": 117369,
+  "sha256": "b6d1d326bb20984dbe8e6022ddb9d4bf97ae27f020781806786712a688f35ba2"
 }
